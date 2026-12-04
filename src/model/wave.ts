@@ -67,7 +67,7 @@ export function waved(o: Obj): PathObj | null {
   const t1 = !base.closed && endKind(o.style, "end") ? tail : 0;
   const span = total - t0 - t1;
   if (span < 1e-9) return null;
-  const n = Math.max(1, Math.round(span / (ptToCm(LEN) * grow)));
+  const n = Math.max(1, Math.round((span / (ptToCm(LEN) * grow)) * (o.style.waveFreq && o.style.waveFreq > 0 ? o.style.waveFreq : 1)));
   const L = span / n;
   const out: Vec[] = t0 ? [pts[0]] : [];
   const steps = w === "zigzag" ? 4 : w === "coil" ? 24 : 16;

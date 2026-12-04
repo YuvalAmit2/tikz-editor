@@ -11,7 +11,7 @@ async function setup(page: Page, extra: Record<string, unknown> = {}) {
       const s = (window as any).__store;
       const settings = { ...s.get().settings, preamble, preambleFile: "", documentClass: "\\documentclass[11pt]{article}", presets: [], recognizeShapes: true, showGrid: true, snapToGrid: true, snapToObjects: true, returnToSelect: true, gridSize: 0.25, snippetFile: "", toolKeys: {}, ...extra };
       await fetch("/api", { method: "POST", body: JSON.stringify({ method: "saveSettings", params: { settings } }) });
-      s.set({ settings, view: { cx: 0, cy: 0, zoom: 40 } });
+      s.set({ settings, view: { cx: 0, cy: 0, zoom: 40 }, style: { ...s.get().style, width: 0.4 } });
     },
     { preamble: PREAMBLE, extra },
   );

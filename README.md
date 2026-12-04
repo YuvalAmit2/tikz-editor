@@ -50,7 +50,7 @@ On a line of its own a figure is centred. Sizes scale the drawing only; labels k
 
 | | |
 |---|---|
-| Space (tap) or V | Select |
+| Space (tap) | Select (the arrow beside it: a box or a lasso). Tab / ⇧Tab then picks the pieces of the selected object one by one |
 | L P B S R N E D T F X | Line (its menu, the arrow beside it: line or curly brace), Polyline, Curve, Sketch, Rectangle, Regular polygon (drag from the middle to a corner; ⇧: sitting on a side; sides in the style panel), Ellipse (⇧: circle), Dot (its menu: a dot, an upright or flat dash, or a dash across the line it's on), Text, Fill (paint bucket), Trim |
 | - . _ | Dashed, dotted (again: solid), solid (also takes a wave off) |
 | G | Grid snapping on/off |
@@ -67,6 +67,7 @@ On a line of its own a figure is centred. Sizes scale the drawing only; labels k
 | Right-click | Menu: front/back, forward/backward, Show height (two crossing lines), label, copy, duplicate, flip, library, delete |
 | ⇧H ⇧V ⇧R | Flip horizontally / vertically, rotate 90° |
 | Arrow keys | Nudge by about 15 screen px in grid steps (finer when zoomed in; Shift: four, Alt: a fifth) |
+| ⌘⇧B | Save a bug report (state, recent events, screenshot) to `~/latex/feedback/bug-reports/tikz-<time>/` |
 | ⌘Z ⇧⌘Z ⌘C ⌘V ⌘D ⌘A | Undo, redo, copy, paste (at the mouse, in whole grid steps), duplicate, select all. ⌘D on a copy you just moved repeats the move (⌘D, drag, ⌘D ⌘D … for evenly spaced copies), and counts subscripts up (a_1, a_2, …) |
 | ⌘] ⌘[ | Bring to front, send to back |
 | ⌘G, ⇧⌘G | Group, ungroup (grouped objects are selected and moved together) |

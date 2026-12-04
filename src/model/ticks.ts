@@ -46,6 +46,42 @@ function polyline(o: Obj): { pts: Vec[]; closed: boolean } | null {
   return { pts, closed: c.closed };
 }
 
+/** The object whose line passes through p (within tol), if any. */
+export function hostAt(p: Vec, objects: Obj[], tol = 0.03): Obj | null {
+  let best: Obj | null = null;
+  let bd = tol;
+  for (const o of objects) {
+    if (o.type === "point" || o.type === "label" || o.hidden) continue;
+    const pl = polyline(o);
+    if (!pl) continue;
+    const { pts, closed } = pl;
+    const n = closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2)) : 0;
+      const d = Math.hypot(a.x + (b.x - a.x) * t - p.x, a.y + (b.y - a.y) * t - p.y);
+      if (d <= bd) {
+        bd = d;
+        best = o;
+      }
+    }
+  }
+  return best;
+}
+
+/** Orthogonal dashes (`across`) turn to stay square to their line after the
+ *  objects moved, turned or stretched. `objects` is the scene as it will be. */
+export function retickAcross(objects: Obj[]): Obj[] {
+  if (!objects.some((o) => o.type === "point" && o.across)) return objects;
+  return objects.map((o) => {
+    if (o.type !== "point" || !o.across) return o;
+    const a = normalAngle(o.p, objects, 0.03);
+    return a === null ? o : { ...o, angle: a };
+  });
+}
+
 /** The angle (degrees) of a dash across the lines through p: square to a
  *  line it's on, along the middle of a corner (diagonal at a square's
  *  corner). Null when p isn't on any line. */

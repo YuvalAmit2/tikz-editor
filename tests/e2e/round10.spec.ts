@@ -29,21 +29,24 @@ const commit = (page: Page, objects: unknown[], selection: string[] = []) =>
 
 const square = { id: "sq", type: "path", closed: true, pts: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 2 }, { x: 0, y: 2 }] };
 
-test("the Point tool's menu: a dash across the line, diagonal at a corner", async ({ page }) => {
+async function pickLook(page: Page, k: string) {
+  await page.evaluate(() => (window as any).__store.set({ selection: [] }));
+  await page.getByTestId("tool-point").click();
+  await page.getByTestId("point-look-" + k).click();
+}
+
+test("the Point tool's looks (style panel): a dash across the line, diagonal at a corner", async ({ page }) => {
   await setup(page);
   await commit(page, [square]);
-  await page.getByTestId("point-looks").click();
-  await page.getByTestId("point-look-normal").click();
+  await pickLook(page, "normal");
   await page.mouse.click(...(await at(page, 2, 2)));
   const t = (await objs(page)).find((o: any) => o.type === "point");
   expect(t.look).toBe("tick");
   expect(((t.angle % 180) + 180) % 180).toBeCloseTo(45, 5);
-  await page.getByTestId("point-looks").click();
-  await page.getByTestId("point-look-vtick").click();
+  await pickLook(page, "vtick");
   await page.mouse.click(...(await at(page, 1, 0)));
   expect((await objs(page)).filter((o: any) => o.type === "point")[1].angle).toBe(90);
-  await page.getByTestId("point-looks").click();
-  await page.getByTestId("point-look-dot").click();
+  await pickLook(page, "dot");
 });
 
 test("regular polygons: drag from the middle; the number of sides changes it", async ({ page }) => {

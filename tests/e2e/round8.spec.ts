@@ -110,12 +110,12 @@ test("deleting an object deletes its label; ⌘D copies it along", async ({ page
   await page.keyboard.press("Meta+d");
   let os = await objs(page);
   expect(os).toHaveLength(4);
-  expect(os.filter((o: any) => o.type === "label").map((o: any) => o.text).sort()).toEqual(["a_1", "a_2"]);
+  expect(os.filter((o: any) => o.type === "label").map((o: any) => o.text).sort()).toEqual(["a_{1}", "a_{2}"]);
   await page.evaluate(() => (window as any).__store.set({ selection: ["d"] }));
   await page.keyboard.press("Backspace");
   os = await objs(page);
   expect(os).toHaveLength(2);
-  expect(os.find((o: any) => o.type === "label").text).toBe("a_2");
+  expect(os.find((o: any) => o.type === "label").text).toBe("a_{2}");
 });
 
 test("text is centred on the point clicked", async ({ page }) => {

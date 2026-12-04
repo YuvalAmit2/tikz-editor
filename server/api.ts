@@ -15,6 +15,8 @@ export interface Platform {
   showOpenDialog?: () => Promise<string | null>;
   /** File given on the command line, if any. */
   startupFile?: string | null;
+  /** A PNG of the window (Electron only), for bug reports. */
+  capture?: () => Promise<Buffer | null>;
 }
 
 export function defaultDataDir(): string {
@@ -128,6 +130,16 @@ export function createApi(platform: Platform) {
     },
     async getSettings() {
       return getSettings();
+    },
+    /** ⌘⇧B: a folder of files (state, recent events, ...) and a screenshot, for debugging. */
+    async saveReport(p: { name: string; files: Record<string, string> }) {
+      const base = expandHome(process.env.TIKZ_EDITOR_REPORTS || "~/latex/feedback/bug-reports");
+      const dir = path.join(base, p.name.replace(/[^\w.-]/g, "-"));
+      await fs.mkdir(dir, { recursive: true });
+      for (const [f, text] of Object.entries(p.files)) await fs.writeFile(path.join(dir, path.basename(f)), text);
+      const png = platform.capture ? await platform.capture().catch(() => null) : null;
+      if (png) await fs.writeFile(path.join(dir, "screenshot.png"), png);
+      return { dir, screenshot: !!png };
     },
     async saveSettings(p: { settings: Settings }) {
       await fs.mkdir(platform.dataDir, { recursive: true });

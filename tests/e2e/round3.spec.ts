@@ -86,6 +86,7 @@ test("⇧-mirror: letting go of ⇧ mid-drag keeps the mirrored point where it i
   await page.mouse.down();
   await page.mouse.move(...(await at(page, 2, 0)), { steps: 4 });
   await page.keyboard.up("Shift");
+  await page.waitForTimeout(250); // past the ⇧ grace period (see round12)
   await page.mouse.move(...(await at(page, 2.5, 0)), { steps: 4 });
   await page.mouse.up();
   expect((await objs(page))[0].pts).toEqual([

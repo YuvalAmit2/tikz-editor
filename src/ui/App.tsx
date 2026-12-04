@@ -28,10 +28,12 @@ import { DEFAULT_SNIPPET_FILE, withDefaults, type Settings } from "../model/sett
 import { loadSnippets } from "./snippets";
 import { initSmartLabels } from "../smartLabels";
 import { LINE_WIDTHS } from "../model/types";
+import { saveReport } from "../report";
+import { startTrace } from "../trace";
 import { cancelDraft, deleteActiveNode, finishCurve, finishPolyline, hasDraft, insertAtHint, lastCanvasPoint, removeLastDraftPoint, setSpaceDown, spaceWasUsed } from "../tools/controller";
 import { insertLibraryItem, libraryStore } from "../library";
 import { ContextMenu } from "./ContextMenu";
-import { closeTab, closeWindow, groupSelection, newTab, nextTab, smartLabel, toggleDash, toggleGridSnap, toggleHidden, ungroupSelection } from "../actions";
+import { closeTab, closeWindow, cyclePiece, groupSelection, newTab, nextTab, smartLabel, toggleDash, toggleGridSnap, toggleHidden, ungroupSelection } from "../actions";
 import { TabBar } from "./TabBar";
 import { Choice } from "./Choice";
 import { store, useStore } from "../store";
@@ -55,6 +57,11 @@ function isTyping(e: KeyboardEvent) {
 }
 
 function onKeyDown(e: KeyboardEvent) {
+  // ⌘⇧B: save a bug report (works while typing, too).
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "b") {
+    e.preventDefault();
+    return void saveReport();
+  }
   if (isTyping(e) || store.get().showSettings || store.get().choice) return;
   // ⌃Tab / ⌃⇧Tab: next and previous tab.
   if (e.key === "Tab" && e.ctrlKey) {
@@ -96,6 +103,11 @@ function onKeyDown(e: KeyboardEvent) {
     return;
   }
 
+  if (e.key === "Tab" && !e.altKey) {
+    e.preventDefault();
+    cyclePiece(e.shiftKey ? -1 : 1);
+    return;
+  }
   if (e.key === " ") {
     // Hold to pan; a tap switches to Select.
     if (!e.repeat) setSpaceDown(true);
@@ -171,7 +183,7 @@ function onKeyDown(e: KeyboardEvent) {
   if (k === "g") return toggleGridSnap();
   // 1-7: line thickness
   if (/^[1-7]$/.test(e.key)) return applyStyle({ width: LINE_WIDTHS[parseInt(e.key) - 1].pt });
-  const t = TOOLS.find((t) => toolKey(t).toLowerCase() === k);
+  const t = TOOLS.find((t) => toolKey(t) !== "" && toolKey(t).toLowerCase() === k);
   if (t) return setTool(t.tool);
 }
 
@@ -191,6 +203,7 @@ export function App() {
       if ((e.target as HTMLElement).closest?.("button")) e.preventDefault();
     };
     window.addEventListener("mousedown", noButtonFocus);
+    startTrace();
     initSmartLabels();
     (async () => {
       store.set({ settings: withDefaults(await call<Settings>("getSettings")) });

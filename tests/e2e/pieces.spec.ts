@@ -6,7 +6,7 @@ async function setup(page: Page) {
   await page.waitForFunction(() => (window as any).__store && (window as any).__ready);
   await page.evaluate(() => {
     const s = (window as any).__store;
-    const st = s.get().style;
+    const st = { ...s.get().style, width: 0.4 };
     s.set({
       view: { cx: 0, cy: 0, zoom: 40 },
       scene: {

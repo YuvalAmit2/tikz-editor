@@ -5,7 +5,6 @@ import {
   hitDistance,
   insideFill,
   insideOutline,
-  insideBox,
   scalingAbout,
   sub,
   transformObj,
@@ -23,9 +22,10 @@ import { processStroke } from "../model/sketch";
 import { piecesToObj, trimAt, type Piece } from "../model/trim";
 import { regionAt } from "../model/region";
 import { components } from "../model/parts";
-import { ngonPts, normalAngle } from "../model/ticks";
+import { hostAt, ngonPts, normalAngle } from "../model/ticks";
 import { closestOnSegment, distToSegment as distToSeg, pathSegments, ptToCm, rotationAbout } from "../model/geometry";
 import { labelBox } from "../labels/render";
+import { insideRegion, piecesInRegion, type Region } from "../model/select";
 import { store, withGroups, type ToolName } from "../store";
 
 export interface PEvent {
@@ -41,7 +41,7 @@ type Drag =
   | { kind: "none" }
   | { kind: "pan"; startScreen: Vec; startView: { cx: number; cy: number } }
   | { kind: "move"; ref: Vec; before: Scene; orig: Obj[]; moved: boolean; downScreen: Vec }
-  | { kind: "marquee"; start: Vec; add: boolean; base: string[] }
+  | { kind: "marquee"; start: Vec; add: boolean; base: string[]; lasso?: Vec[] }
   | { kind: "scale"; box: Box; handle: number; before: Scene; orig: Obj[] }
   | { kind: "rotate"; c: Vec; a0: number; before: Scene; orig: Obj[] }
   | { kind: "handle"; id: string; handle: number; before: Scene; orig: Obj; handles?: { hin: Vec | null; hout: Vec | null }[]; mirror: boolean }
@@ -382,9 +382,14 @@ function buildShape(tool: ToolName, a: Vec, b: Vec, shift: boolean): Obj | null 
     case "ngon": {
       // From the middle out to a corner; ⇧ sits it on a flat side.
       const n = store.get().ngonSides;
-      const r = dist(a, b);
+      let r = dist(a, b);
       if (r < 1e-9) return null;
       let t = Math.atan2(b.y - a.y, b.x - a.x);
+      // Dragging to the middle of a side instead of a corner (Sides: Edge).
+      if (store.get().ngonBy === "edge") {
+        r /= Math.cos(Math.PI / n);
+        t -= Math.PI / n;
+      }
       if (shift) t = -Math.PI / 2 - Math.PI / n;
       return { id, type: "path", style, closed: true, regular: true, pts: ngonPts(a, r, t, n) };
     }
@@ -629,7 +634,19 @@ export function onPointerDown(e: PEvent) {
       // A dot, or a dash: upright, flat, or across the line(s) it's on.
       const look = s.pointLook;
       const angle = look === "vtick" ? 90 : look === "htick" ? 0 : look === "normal" ? (normalAngle(sp, s.scene.objects, Math.max(0.03, 4 / s.view.zoom)) ?? 90) : undefined;
-      finishCreate({ id: newId(), type: "point", style: { ...s.style }, p: sp, size: 1.5, ...(look === "dot" ? {} : { look: "tick" as const, angle }) });
+      const dot: Obj = { id: newId(), type: "point", style: { ...s.style }, p: sp, size: 1.5, ...(look === "dot" ? {} : { look: "tick" as const, angle, ...(look === "normal" ? { across: true } : {}) }) };
+      // A dot put on an object is grouped with it, so they move together.
+      const host = hostAt(sp, s.scene.objects, Math.max(0.03, 4 / s.view.zoom));
+      if (host) {
+        const g = host.group ?? newId();
+        dot.group = g;
+        if (!host.group) {
+          store.commit({ ...s.scene, objects: [...s.scene.objects.map((o) => (o.id === host.id ? { ...o, group: g } : o)), dot] }, { preview: [], selection: [dot.id], tool: s.settings.returnToSelect ? "select" : s.tool });
+          draft = [];
+          return;
+        }
+      }
+      finishCreate(dot);
       return;
     }
     case "text": {
@@ -703,7 +720,7 @@ function selectDown(e: PEvent) {
   // A side picked out of something else: the whole object again.
   if (s.pieceSel && (!hit || hit.id !== s.pieceSel.id)) store.set({ pieceSel: null });
   if (!hit) {
-    drag = { kind: "marquee", start: e.world, add: e.shift, base: e.shift ? s.selection : [] };
+    drag = { kind: "marquee", start: e.world, add: e.shift, base: e.shift ? s.selection : [], ...(s.selectKind === "lasso" ? { lasso: [e.world] } : {}) };
     store.set({ selection: drag.base, editingLabel: null });
     return;
   }
@@ -749,7 +766,37 @@ export function onContextMenu(e: PEvent, client: Vec) {
 let lastPoint: Vec | null = null;
 export const lastCanvasPoint = () => lastPoint;
 
+// ⇧ leniency: letting go of ⇧ and the mouse "at the same time" shouldn't
+// build the asymmetric shape just because ⇧ went up a split second earlier.
+// ⇧ counts as still held for SHIFT_GRACE ms during a drag, and when that has
+// passed with the mouse still down, the shape goes back to its plain form
+// without the mouse having to move.
+export const SHIFT_GRACE = 150;
+let shiftHeld = false;
+let shiftUpAt = -1e9;
+let lastMove: PEvent | null = null;
+let graceTimer: ReturnType<typeof setTimeout> | null = null;
+/** ⇧ as the tools should see it (the real state plus the grace period). */
+export function shiftWithGrace(real: boolean): boolean {
+  if (real) return true;
+  return currentDrag().kind !== "none" && performance.now() - shiftUpAt < SHIFT_GRACE;
+}
+export function noteShift(down: boolean) {
+  if (down === shiftHeld) return;
+  shiftHeld = down;
+  if (graceTimer) clearTimeout(graceTimer);
+  graceTimer = null;
+  if (down) return;
+  shiftUpAt = performance.now();
+  if (currentDrag().kind === "none") return;
+  graceTimer = setTimeout(() => {
+    graceTimer = null;
+    if (!shiftHeld && currentDrag().kind !== "none" && lastMove) onPointerMove({ ...lastMove, shift: false });
+  }, SHIFT_GRACE + 10);
+}
+
 export function onPointerMove(e: PEvent) {
+  lastMove = e;
   const s = store.get();
   lastPoint = e.world;
   store.set({ cursor: e.world });
@@ -797,8 +844,17 @@ export function onPointerMove(e: PEvent) {
         minY: Math.min(drag.start.y, e.world.y),
         maxY: Math.max(drag.start.y, e.world.y),
       };
-      const inside = s.scene.objects.filter((o) => insideBox(o, b, lbox)).map((o) => o.id);
-      store.set({ marquee: b, selection: withGroups([...new Set([...drag.base, ...inside])], s.scene.objects) });
+      if (drag.lasso) drag.lasso.push(e.world);
+      const region: Region = drag.lasso && drag.lasso.length > 2 ? { loop: drag.lasso } : { box: b };
+      const inside = s.scene.objects.filter((o) => insideRegion(o, region, lbox)).map((o) => o.id);
+      // Nothing whole inside: the pieces it takes of one object.
+      const part = !inside.length && !drag.base.length ? piecesInRegion(s.scene.objects, region) : null;
+      store.set({
+        marquee: drag.lasso ? null : b,
+        lasso: drag.lasso ? drag.lasso.slice() : null,
+        selection: part ? [part.id] : withGroups([...new Set([...drag.base, ...inside])], s.scene.objects),
+        pieceSel: part,
+      });
       return;
     }
     case "rotate": {
@@ -994,7 +1050,7 @@ export function onPointerUp(e: PEvent) {
       else store.set({ snap: null });
       return;
     case "marquee":
-      store.set({ marquee: null });
+      store.set({ marquee: null, lasso: null });
       return;
     case "curveNode":
       return;

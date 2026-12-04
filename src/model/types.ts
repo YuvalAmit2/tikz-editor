@@ -31,6 +31,8 @@ export interface Style {
   /** Drawn as a wave, zigzag or coil along the line, or as a curly brace
    *  (see model/wave.ts). */
   wave?: "snake" | "zigzag" | "coil" | "brace";
+  /** How many waves along the line, relative to the usual (1). */
+  waveFreq?: number;
   /** A see-through fill (TikZ fill opacity), 0–1. */
   opacity?: number;
 }
@@ -158,6 +160,9 @@ export interface PointObj extends Base {
    *  `angle` degrees (90: upright), half as long as 2 × size. */
   look?: "tick";
   angle?: number;
+  /** An orthogonal dash: it keeps square to its line when that is moved,
+   *  turned or stretched. */
+  across?: boolean;
 }
 
 /** A text/math label: a TikZ node. */

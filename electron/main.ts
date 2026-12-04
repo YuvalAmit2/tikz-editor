@@ -49,13 +49,20 @@ function setMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+const HIDDEN = process.env.TIKZ_EDITOR_HIDDEN === "1";
+
 async function createWindow() {
+  if (HIDDEN) app.dock?.hide();
   win = new BrowserWindow({
     width: 1280,
     height: 860,
     title: "TikZ Editor",
     backgroundColor: "#ffffff",
+    // TIKZ_EDITOR_HIDDEN=1 (the app tests): never shown, so tests don't pop up
+    // over what you're doing.
+    show: !HIDDEN,
     webPreferences: {
+      backgroundThrottling: !HIDDEN,
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
@@ -66,8 +73,10 @@ async function createWindow() {
     if (mayClose) return;
     e.preventDefault();
     // Shown first: it may ask about unsaved changes (e.g. ⌘Q while hidden).
-    if (process.platform === "darwin") app.show();
-    win?.show();
+    if (!HIDDEN) {
+      if (process.platform === "darwin") app.show();
+      win?.show();
+    }
     win?.webContents.send("menu", "close-window");
   });
   if (devUrl) await win.loadURL(devUrl);
@@ -82,9 +91,11 @@ if (!app.requestSingleInstanceLock()) {
     returnTo = returnFromArgv(argv) ?? returnTo;
     if (win) {
       if (win.isMinimized()) win.restore();
-      app.show?.();
-      win.show();
-      win.focus();
+      if (!HIDDEN) {
+        app.show?.();
+        win.show();
+        win.focus();
+      }
       if (f) win.webContents.send("open-file", f);
     }
   });
@@ -99,6 +110,10 @@ if (!app.requestSingleInstanceLock()) {
           filters: [{ name: "TikZ figure", extensions: ["tikz"] }],
         });
         return r.canceled ? null : (r.filePath ?? null);
+      },
+      async capture() {
+        const img = await win?.webContents.capturePage();
+        return img ? img.toPNG() : null;
       },
       async showOpenDialog() {
         const r = await dialog.showOpenDialog(win!, {

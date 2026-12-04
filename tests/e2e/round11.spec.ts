@@ -11,7 +11,7 @@ async function setup(page: Page) {
     const kinds = { points: true, midpoints: true, centres: true, intersections: true, onObjects: true, guides: true };
     const clean = { ...s.get().settings, preamble: "\\usepackage{amssymb}", preambleFile: "", documentClass: "\\documentclass[11pt]{article}", presets: [], recognizeShapes: true, showGrid: true, snapToGrid: true, snapToObjects: true, snapKinds: kinds, returnToSelect: true, gridSize: 0.25, snippetFile: "", toolKeys: {}, customColors: [] };
     await fetch("/api", { method: "POST", body: JSON.stringify({ method: "saveSettings", params: { settings: clean } }) });
-    s.set({ settings: { ...clean, snapToGrid: false, snapToObjects: false, recognizeShapes: false }, view: { cx: 0, cy: 0, zoom: 40 } });
+    s.set({ settings: { ...clean, snapToGrid: false, snapToObjects: false, recognizeShapes: false }, view: { cx: 0, cy: 0, zoom: 40 }, style: { ...s.get().style, width: 0.4 } });
   });
 }
 
@@ -32,9 +32,8 @@ const line = { id: "a", type: "path", pts: [{ x: 0, y: 0 }, { x: 2, y: 0 }], clo
 
 test("the Point menu says dot, vertical, horizontal, orthogonal", async ({ page }) => {
   await setup(page);
-  await page.getByTestId("point-looks").click();
-  const menu = page.getByTestId("point-look-menu");
-  for (const [k, name] of [["dot", "Dot"], ["vtick", "Vertical"], ["htick", "Horizontal"], ["normal", "Orthogonal"]]) await expect(menu.getByTestId("point-look-" + k)).toHaveText(new RegExp("^" + name));
+  await page.getByTestId("tool-point").click();
+  for (const [k, name] of [["dot", "Dot"], ["vtick", "Vertical"], ["htick", "Horizontal"], ["normal", "Orthogonal"]]) await expect(page.getByTestId("point-look-" + k)).toHaveAttribute("title", name);
 });
 
 test("smart labels keep clear of text along a curve (even with its line hidden) and of a fill's edge", async ({ page }) => {

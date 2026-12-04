@@ -10,7 +10,7 @@ const I = ({ children }: { children: React.ReactNode; crisp?: boolean }) => (
 );
 
 export const TOOLS: { tool: ToolName; key: string; label: string; icon: React.ReactNode }[] = [
-  { tool: "select", key: "V", label: "Select", icon: <I><path d="M5 3l10 7-4.5 1L8 16z" fill="currentColor" stroke="none" /></I> },
+  { tool: "select", key: "", label: "Select (Space)", icon: <I><path d="M5 3l10 7-4.5 1L8 16z" fill="currentColor" stroke="none" /></I> },
   { tool: "line", key: "L", label: "Line", icon: <I><path d="M4 16L16 4" /></I> },
   { tool: "polyline", key: "P", label: "Polyline / polygon", icon: <I><path d="M3 15l4-9 5 6 5-8" /></I> },
   { tool: "curve", key: "B", label: "Curve through points", icon: <I><path d="M3 15C5 4 9 4 10 10s5 6 7-5" /><circle cx="3" cy="15" r="1.2" fill="currentColor" /><circle cx="10" cy="10" r="1.2" fill="currentColor" /><circle cx="17" cy="5" r="1.2" fill="currentColor" /></I> },
@@ -52,10 +52,12 @@ export function Toolbar() {
           {(i === 1 || t.tool === "rect" || t.tool === "text") && <span className="mini-sep" />}
           {t.tool === "line" ? (
             <LineSlot active={tool === "line"} k={toolKey(t)} />
+          ) : t.tool === "select" ? (
+            <SelectSlot active={tool === "select"} />
           ) : t.tool === "point" ? (
             <PointSlot active={tool === "point"} k={toolKey(t)} />
           ) : (
-            <Btn k={t.tool === "select" ? "␣" : toolKey(t)} active={tool === t.tool} title={`${t.label} (${t.tool === "select" ? "Space or " : ""}${toolKey(t)})`} testid={`tool-${t.tool}`} onClick={() => setTool(t.tool)}>
+            <Btn k={toolKey(t)} active={tool === t.tool} title={`${t.label} (${toolKey(t)})`} testid={`tool-${t.tool}`} onClick={() => setTool(t.tool)}>
               {t.icon}
             </Btn>
           )}
@@ -175,45 +177,69 @@ function LineSlot({ active, k }: { active: boolean; k: string }) {
   );
 }
 
-const POINT_LOOKS: { look: PointLook; label: string; icon: React.ReactNode }[] = [
+export const POINT_LOOKS: { look: PointLook; label: string; icon: React.ReactNode }[] = [
   { look: "dot", label: "Dot", icon: <I><circle cx="10" cy="10" r="2.5" fill="currentColor" /></I> },
   { look: "vtick", label: "Vertical", icon: <I><path d="M3 12h14" opacity="0.4" /><path d="M10 7v6" strokeWidth="1.6" /></I> },
   { look: "htick", label: "Horizontal", icon: <I><path d="M10 4v12" opacity="0.4" /><path d="M7 10h6" strokeWidth="1.6" /></I> },
   { look: "normal", label: "Orthogonal", icon: <I><path d="M3 15C7 13 12 9 17 4" opacity="0.4" /><path d="M8 8.5l3.4 4" strokeWidth="1.6" /></I> },
 ];
 
-/** The Point tool, with a menu of looks. */
-function PointSlot({ active, k }: { active: boolean; k: string }) {
-  const look = useStore((s) => s.pointLook);
-  const open = useStore((s) => s.pointMenu);
+const LASSO_ICON = (
+  <I>
+    <path d="M10 4c4 0 7 1.6 7 4s-3 4-7 4c-1 0-2-.1-2.8-.3" strokeDasharray="2 2" />
+    <path d="M7.2 11.7C5 11 3 10 3 8c0-2 3-4 7-4" strokeDasharray="2 2" />
+    <path d="M7.2 11.7c-.8 1.3-.6 3.2 1 4.3" />
+  </I>
+);
+const SELECT_KINDS: { kind: "box" | "lasso"; label: string; icon: React.ReactNode }[] = [
+  { kind: "box", label: "Box", icon: TOOLS[0].icon },
+  { kind: "lasso", label: "Lasso", icon: LASSO_ICON },
+];
+
+/** The Select tool, with a menu (the arrow beside it, or a right-click) to
+ *  drag out a box or a free loop. */
+function SelectSlot({ active }: { active: boolean }) {
+  const kind = useStore((s) => s.selectKind);
+  const open = useStore((s) => s.selectMenu);
   const root = useRef<HTMLSpanElement>(null);
-  useCloseOutside(open, root, () => store.set({ pointMenu: false }));
-  const cur = POINT_LOOKS.find((x) => x.look === look)!;
+  useCloseOutside(open, root, () => store.set({ selectMenu: false }));
+  const cur = SELECT_KINDS.find((x) => x.kind === kind)!;
   return (
     <span className="snap-slot line-slot" ref={root} onContextMenu={(e) => {
         e.preventDefault();
-        store.set({ pointMenu: !open });
+        store.set({ selectMenu: !open });
       }}>
-      <Btn k={k} active={active} title={`${cur.label} (${k}); the arrow beside it picks a dot or a dash`} testid="tool-point" onClick={() => setTool("point")}>
+      <Btn k="␣" active={active} title={`Select: ${cur.label.toLowerCase()} (Space)`} testid="tool-select" onClick={() => setTool("select")}>
         {cur.icon}
       </Btn>
-      <button className="tool-caret" title="Dot or dash" data-testid="point-looks" onClick={() => store.set({ pointMenu: !open })}>
+      <button className="tool-caret" title="Box or lasso" data-testid="select-kinds" onClick={() => store.set({ selectMenu: !open })}>
         <svg width="7" height="5" viewBox="0 0 7 5"><path d="M.5 1l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.1" /></svg>
       </button>
       {open && (
-        <div className="context-menu snap-menu" data-testid="point-look-menu">
-          {POINT_LOOKS.map((x) => (
-            <button key={x.look} className={x.look === look ? "checked" : ""} data-testid={"point-look-" + x.look} onClick={() => {
-                store.set({ pointLook: x.look, pointMenu: false });
-                setTool("point");
+        <div className="context-menu snap-menu" data-testid="select-kind-menu">
+          {SELECT_KINDS.map((x) => (
+            <button key={x.kind} className={x.kind === kind ? "checked" : ""} data-testid={"select-kind-" + x.kind} onClick={() => {
+                store.set({ selectKind: x.kind, selectMenu: false });
+                setTool("select");
               }}>
               <span className="kind-row">{x.icon}{x.label}</span>
-              {x.look === look && <span className="pkey">✓</span>}
+              {x.kind === kind && <span className="pkey">✓</span>}
             </button>
           ))}
         </div>
       )}
     </span>
+  );
+}
+
+/** The Point tool (its look: dot or dash, is picked in the style panel). */
+function PointSlot({ active, k }: { active: boolean; k: string }) {
+  const look = useStore((s) => s.pointLook);
+  const cur = POINT_LOOKS.find((x) => x.look === look)!;
+  return (
+    <Btn k={k} active={active} title={`${cur.label} (${k})`} testid="tool-point" onClick={() => setTool("point")}>
+      {cur.icon}
+    </Btn>
   );
 }
 

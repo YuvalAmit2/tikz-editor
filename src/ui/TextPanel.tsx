@@ -5,6 +5,7 @@ import { hasMathDelimiters } from "../labels/mode";
 import type { LabelObj, Scene } from "../model/types";
 import { store, useStore } from "../store";
 import { monaco } from "./monaco";
+import { installTyping } from "./typing";
 import { loadSnippets } from "./snippets";
 import { saveAndHide } from "../actions";
 import { DEFAULT_SNIPPET_FILE } from "../model/settings";
@@ -68,8 +69,14 @@ export function TextPanel() {
       contextmenu: false,
       fixedOverflowWidgets: true,
       readOnly: true,
+      // Pairs, ^{} and the like are done by installTyping (as in the LaTeX editor).
+      autoClosingBrackets: "never",
+      autoClosingQuotes: "never",
+      autoSurround: "never",
+      autoClosingOvertype: "never",
     });
     ed.current = editor;
+    installTyping(editor);
 
     const finish = () => {
       commitLabelEdit();

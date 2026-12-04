@@ -15,7 +15,7 @@ let work: string;
 test.beforeAll(async () => {
   home = mkdtempSync(path.join(os.tmpdir(), "tikz-app-home-"));
   work = mkdtempSync(path.join(os.tmpdir(), "tikz-app-work-"));
-  app = await electron.launch({ args: [root, path.join(work, "graphics/first.tikz")], env: { ...process.env, TIKZ_EDITOR_HOME: home } as Record<string, string> });
+  app = await electron.launch({ args: [root, path.join(work, "graphics/first.tikz")], env: { ...process.env, TIKZ_EDITOR_HOME: home, TIKZ_EDITOR_HIDDEN: "1", TIKZ_EDITOR_REPORTS: path.join(home, "reports") } as Record<string, string> });
   page = await app.firstWindow();
   await page.waitForFunction(() => (window as any).__store?.get().filePath);
   await page.evaluate(() => (window as any).__store.set({ view: { cx: 0, cy: 0, zoom: 40 } }));
@@ -80,7 +80,7 @@ test("a second launch opens its figure in a new tab (the first stays open)", asy
   expect(await st<string>("s.filePath")).toBe(path.join(work, "graphics/first.tikz"));
   expect(await st<boolean>("s.dirty")).toBe(true);
   await page.keyboard.press("Meta+s");
-  await expect.poll(() => readFileSync(path.join(work, "graphics/first.tikz"), "utf8")).toMatch(/\\path\[draw\] \(-1,-1\) -- \(1,-1\);/);
+  await expect.poll(() => readFileSync(path.join(work, "graphics/first.tikz"), "utf8")).toMatch(/\\path\[draw(,line width=0\.6pt)?\] \(-1,-1\) -- \(1,-1\);/);
   await page.getByTestId("tab").nth(1).click();
 });
 

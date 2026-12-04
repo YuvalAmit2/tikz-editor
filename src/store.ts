@@ -4,7 +4,7 @@ import type { Box } from "./model/geometry";
 import { DEFAULT_SETTINGS, type Settings } from "./model/settings";
 import type { SnapResult } from "./model/snap";
 import type { Guide } from "./model/guides";
-import { DEFAULT_STYLE, emptyScene, newId, type FontSize, type Obj, type Scene, type Style } from "./model/types";
+import { DEFAULT_STYLE, emptyScene, newId, type FontSize, type Obj, type Scene, type Style, type Vec } from "./model/types";
 
 export type ToolName = "select" | "line" | "polyline" | "curve" | "sketch" | "rect" | "ngon" | "circle" | "ellipse" | "fill" | "point" | "text" | "trim";
 
@@ -45,6 +45,11 @@ export interface AppState {
   /** Objects drawn by the active tool but not yet placed. */
   preview: Obj[];
   marquee: Box | null;
+  /** The loop being drawn by the lasso selector. */
+  lasso: Vec[] | null;
+  /** What the Select tool drags out: a box or a loop (lasso), and its menu. */
+  selectKind: "box" | "lasso";
+  selectMenu: boolean;
   cursor: { x: number; y: number } | null;
   message: string | null;
   showSettings: boolean;
@@ -79,6 +84,8 @@ export interface AppState {
   lineMenu: boolean;
   /** What the Point tool draws, and its menu. */
   pointLook: PointLook;
+  /** Regular polygon tool: the drag ends at a corner or at the middle of a side. */
+  ngonBy: "vertex" | "edge";
   pointMenu: boolean;
   /** Sides of the next regular polygon. */
   ngonSides: number;
@@ -104,7 +111,7 @@ export interface Doc {
 type Listener = () => void;
 
 /** What's cleared when another figure is shown. */
-const TAB_RESET: Partial<AppState> = { editingLabel: null, pointEdit: null, activeNode: null, preview: [], marquee: null, snap: null, pieceSel: null, pieceHover: null, menu: null, guides: [], insertHint: null };
+const TAB_RESET: Partial<AppState> = { editingLabel: null, pointEdit: null, activeNode: null, preview: [], marquee: null, lasso: null, snap: null, pieceSel: null, pieceHover: null, menu: null, guides: [], insertHint: null };
 
 class Store {
   state: AppState = {
@@ -112,7 +119,7 @@ class Store {
     selection: [],
     tool: "select",
     view: { cx: 0, cy: 0, zoom: TRUE_ZOOM * 1.5 },
-    style: { ...DEFAULT_STYLE },
+    style: { ...DEFAULT_STYLE, width: 0.6 },
     labelFont: "",
     settings: DEFAULT_SETTINGS,
     editingLabel: null,
@@ -123,6 +130,9 @@ class Store {
     snap: null,
     preview: [],
     marquee: null,
+    lasso: null,
+    selectKind: "box",
+    selectMenu: false,
     cursor: null,
     message: null,
     showSettings: false,
@@ -141,6 +151,7 @@ class Store {
     lineKind: "line",
     lineMenu: false,
     pointLook: "dot",
+    ngonBy: "vertex",
     pointMenu: false,
     ngonSides: 6,
     tabs: ["t0"],

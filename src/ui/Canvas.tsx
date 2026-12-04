@@ -20,6 +20,8 @@ import {
   onPointerMove,
   onPointerUp,
   selectionBox,
+  noteShift,
+  shiftWithGrace,
   type PEvent,
 } from "../tools/controller";
 import { store, useStore } from "../store";
@@ -40,6 +42,18 @@ export function Canvas() {
     ro.observe(el);
     setSize({ w: el.clientWidth, h: el.clientHeight });
     return () => ro.disconnect();
+  }, []);
+
+  // ⇧ going up or down (the controller adds a short grace period).
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => e.key === "Shift" && noteShift(true);
+    const up = (e: KeyboardEvent) => e.key === "Shift" && noteShift(false);
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
+    return () => {
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
+    };
   }, []);
 
   // Wheel: two-finger scroll pans, pinch (ctrl+wheel) zooms at the cursor.
@@ -73,7 +87,7 @@ export function Canvas() {
     return {
       screen: { x: sx, y: sy },
       world: { x: (sx - tx) / z, y: -(sy - ty) / z },
-      shift: e.shiftKey,
+      shift: shiftWithGrace(e.shiftKey),
       alt: e.altKey,
       meta: e.metaKey || e.ctrlKey,
       button: e.button,
@@ -126,6 +140,17 @@ export function Canvas() {
           <PieceHighlights z={z} />
         </g>
         <SelectionOverlay toScreen={toScreen} multi={s.selection.length > 1} />
+        {s.lasso && s.lasso.length > 1 && (
+          <path
+            d={s.lasso.map((p, i) => { const q = toScreen(p); return `${i ? "L" : "M"}${q.x},${q.y}`; }).join(" ") + " Z"}
+            fill="rgba(47,111,237,0.08)"
+            stroke={SEL}
+            strokeWidth={1}
+            strokeDasharray="4 3"
+            pointerEvents="none"
+            data-testid="lasso"
+          />
+        )}
         {s.marquee && <MarqueeRect b={s.marquee} toScreen={toScreen} />}
         <Guides toScreen={toScreen} />
         {showSnap && s.snap && <SnapMark p={toScreen(s.snap.p)} kind={s.snap.kind} />}
@@ -437,7 +462,6 @@ if (typeof window !== "undefined") {
 }
 
 function LabelView({ o, z }: { o: Extract<Obj, { type: "label" }>; z: number }) {
-  const editing = useStore((s) => s.editingLabel === o.id);
   const e = getLabel(o);
   const b = labelNodeBox(o);
   // A label that moves by itself (placed again, undone...) slides a short way
@@ -457,10 +481,10 @@ function LabelView({ o, z }: { o: Extract<Obj, { type: "label" }>; z: number }) 
     move.current.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "translate(0px,0px)" }], { duration: 160, easing: "ease-in-out" });
   }, [bx, by]);
   if (!e || !b) {
-    // Empty label: show where it is while it's being edited.
-    if (!editing) return null;
+    // Empty label: always show where it is, so it can be found (dashed grey).
+    if (e && e.status !== "ok" && o.text.trim()) return null;
     const s = 6 / z;
-    return <rect x={o.p.x - s} y={o.p.y - s} width={2 * s} height={2 * s} fill="none" stroke={SEL} strokeWidth={1 / z} strokeDasharray={`${3 / z} ${2 / z}`} />;
+    return <rect data-testid="empty-label" data-id={o.id} x={o.p.x - s} y={o.p.y - s} width={2 * s} height={2 * s} fill="none" stroke="#8a8a8a" strokeWidth={1 / z} strokeDasharray={`${3 / z} ${2 / z}`} pointerEvents="none" />;
   }
   if (e.status === "ok") {
     const url = labelImage(e, z);

@@ -944,3 +944,4 @@ button {
 .sides-n { min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
 .sides-quick { margin-left: auto; }
 .sides-quick button { min-width: 24px; }
+.wave-freq { width: 100%; margin-top: 6px; }

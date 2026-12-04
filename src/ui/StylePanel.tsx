@@ -1,4 +1,4 @@
-import { applyProps, applyStyle, deleteSelection, setLabelPosition, groupSelection, saveSettings, smartLabel, toggleHidden, ungroupSelection } from "../actions";
+import { applyProps, applyStyle, deleteSelection, setLabelPosition, setPointLook, groupSelection, saveSettings, smartLabel, toggleHidden, ungroupSelection } from "../actions";
 import { ColorPicker } from "./ColorPicker";
 import { followRef } from "../smartLabels";
 import { geomBox } from "../model/geometry";
@@ -10,7 +10,8 @@ import { WAVES } from "../model/wave";
 import { withSides } from "../model/ticks";
 import { componentAt, componentPieces, components, componentStyles, piecesSvgD } from "../model/parts";
 import { PALETTE, TINTS, isCustomColor, splitTint, xcolorCss } from "../model/xcolor";
-import { askText, store, useStore } from "../store";
+import { askText, store, useStore, type PointLook } from "../store";
+import { POINT_LOOKS } from "./Toolbar";
 
 const withTint = (base: string, tint: number) => (tint >= 100 || isCustomColor(base) ? base : `${base}!${tint}`);
 
@@ -208,6 +209,8 @@ export function StylePanel() {
   const points = objs.filter((o): o is Extract<Obj, { type: "point" }> => o.type === "point");
   const regulars = objs.filter((o): o is Extract<Obj, { type: "path" }> => o.type === "path" && !!o.regular);
   const ngonSides = useStore((s) => s.ngonSides);
+  const ngonBy = useStore((s) => s.ngonBy);
+  const pointLook = useStore((s) => s.pointLook);
   const [fillBase, fillTint] = splitTint(st.fill);
   const curves = objs.filter((o) => o.type === "curve").length;
   const showControls = useStore((s) => s.showControls);
@@ -313,6 +316,19 @@ export function StylePanel() {
         <section>
           <h4>Sides</h4>
           <Sides n={regulars.length ? regulars[0].pts.length : ngonSides} />
+          <Seg<"vertex" | "edge"> value={ngonBy} testid="ngon-by" onPick={(v) => store.set({ ngonBy: v })} options={[{ v: "vertex", label: "Vertex", title: "Drag to a corner" }, { v: "edge", label: "Edge", title: "Drag to the middle of a side" }]} />
+        </section>
+      )}
+
+      {(points.length > 0 || (objs.length === 0 && tool === "point")) && (
+        <section>
+          <h4>Look</h4>
+          <Seg<PointLook>
+            value={points.length ? (points[0].look !== "tick" ? "dot" : points[0].across ? "normal" : (points[0].angle ?? 90) === 0 ? "htick" : "vtick") : pointLook}
+            testid="point-look"
+            onPick={setPointLook}
+            options={POINT_LOOKS.map((x) => ({ v: x.look, label: x.icon, title: x.label }))}
+          />
         </section>
       )}
 
@@ -663,6 +679,9 @@ function LinePatterns({ st, waves }: { st: Style; waves: boolean }) {
   return (
     <div className="line-patterns">
       <Seg<V> value={cur} testid="line" onPick={(v) => applyStyle(v === "solid" || v === "dashed" || v === "dotted" ? { dash: v } : { dash: "solid", wave: v })} options={options} />
+      {waves && st.wave && st.wave !== "brace" && (
+        <input type="range" className="wave-freq" data-testid="wave-freq" title="Waves per length" min={0.25} max={3} step={0.05} value={st.waveFreq ?? 1} onChange={(e) => applyStyle({ waveFreq: parseFloat(e.target.value) })} />
+      )}
     </div>
   );
 }

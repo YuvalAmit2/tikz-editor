@@ -8,7 +8,9 @@ import { placeLabel, spotAt } from "./model/labelPlace";
 import { componentAt, components, componentStyles, withPartStyle } from "./model/parts";
 import { sceneToPicture, sceneToTikz, tikzToScene } from "./tikz/export";
 import { cancelDraft, lastPick, selectionBox } from "./tools/controller";
-import { askChoice, askText, store, TRUE_ZOOM, type ToolName } from "./store";
+import { askChoice, askText, store, TRUE_ZOOM, type PointLook, type ToolName } from "./store";
+import { normalAngle } from "./model/ticks";
+import { chainPoint } from "./model/trim";
 import { labelBox, labelInkSize, nodePointForInk } from "./labels/render";
 import { followRef } from "./smartLabels";
 import { freshCopies, nextNumbered } from "./model/copies";
@@ -32,10 +34,13 @@ export function applyStyle(patch: Partial<Style>, extra: Partial<Obj> = {}) {
     store.commit(store.withReplaced([{ ...o, parts, cuts } as Obj]));
     return;
   }
+  // Line patterns are one choice: a dash takes the wave off (not a brace's).
+  // (Done before the patch is split for the selection and for new objects, so
+  // that "new objects" forget the wave too: otherwise everything drawn after
+  // un-waving a selected line came out wavy again.)
+  if (patch.dash && !("wave" in patch)) patch = { ...patch, wave: undefined };
   // Labels have no fill; their colour shouldn't turn the next shape's fill off.
   const forNew = sel.length > 0 && sel.every((o) => o.type === "label") ? { stroke: patch.stroke ?? s.style.stroke } : patch;
-  // Line patterns are one choice: a dash takes the wave off (not a brace's).
-  if (patch.dash && !("wave" in patch)) patch = { ...patch, wave: undefined };
   const forStyle = { ...(sel.length ? forNew : patch) };
   if (forStyle.wave === "brace") delete forStyle.wave;
   store.set({ style: { ...s.style, ...forStyle } });
@@ -571,4 +576,64 @@ export function toggleHeight() {
   });
   store.commit(store.withReplaced(changed));
   store.flash(on ? "The line in front goes over (⌘] / ⌘[ swap them)" : "Height not shown");
+}
+
+/** Dot or dash (vertical, horizontal, square to the line): for the selected
+ *  dots, and for the next one placed. */
+export function setPointLook(look: PointLook) {
+  store.set({ pointLook: look });
+  const sel = store.selected().filter((o) => o.type === "point");
+  if (!sel.length) return;
+  const all = store.get().scene.objects;
+  store.commit(
+    store.withReplaced(
+      sel.map((o) => {
+        const { look: _l, angle: _a, across: _x, ...rest } = o as Extract<Obj, { type: "point" }>;
+        if (look === "dot") return rest as Obj;
+        if (look === "normal") return { ...rest, look: "tick", across: true, angle: normalAngle(o.p, all, 0.03) ?? 90 } as Obj;
+        return { ...rest, look: "tick", angle: look === "htick" ? 0 : 90 } as Obj;
+      }),
+    ),
+  );
+}
+
+/** Tab / ⇧Tab with one object selected: pick its pieces (the stretches the
+ *  cut tool and its corners make) one after the other, so the style panel
+ *  changes just that piece. The first Tab takes the piece nearest to where
+ *  the object was clicked. After the last one, the whole object again. */
+export function cyclePiece(dir: 1 | -1): boolean {
+  const s = store.get();
+  const o = store.selected()[0];
+  if (s.selection.length !== 1 || !o || (o.type !== "path" && o.type !== "curve" && o.type !== "ellipse")) return false;
+  const { chain, comps } = components(o, s.scene.objects);
+  if (!chain || comps.length < 2) return false;
+  const n = chain.pieces.length;
+  const cur = s.pieceSel?.id === o.id && s.pieceSel.ats.length ? componentAt(comps, s.pieceSel.ats[0], n) : -1;
+  let k: number;
+  if (cur < 0) {
+    k = 0;
+    const p = lastPick && lastPick.id === o.id ? lastPick.p : null;
+    if (p && dir === 1) {
+      let best = Infinity;
+      comps.forEach((c, i) => {
+        for (let j = 0; j <= 8; j++) {
+          const q = chainPoint(chain, Math.min(n - 1e-9, (c.s0 + ((c.s1 - c.s0) * j) / 8) % n));
+          const d = Math.hypot(q.x - p.x, q.y - p.y);
+          if (d < best) {
+            best = d;
+            k = i;
+          }
+        }
+      });
+    } else if (dir === -1) k = comps.length - 1;
+    store.set({ pieceSel: { id: o.id, ats: [comps[k].mid % n] } });
+    return true;
+  }
+  k = cur + dir;
+  if (k < 0 || k >= comps.length) {
+    store.set({ pieceSel: null });
+    return true;
+  }
+  store.set({ pieceSel: { id: o.id, ats: [comps[k].mid % n] } });
+  return true;
 }
