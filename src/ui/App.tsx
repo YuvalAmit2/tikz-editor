@@ -180,7 +180,7 @@ function onKeyDown(e: KeyboardEvent) {
   // While the library is open, 1–9 and 0 insert its first ten items (at the mouse).
   if (s.side === "library" && /^Digit[0-9]$/.test(e.code) && !e.altKey) {
     const k = e.code === "Digit0" ? 9 : parseInt(e.code.slice(5)) - 1;
-    const item = libraryStore.items()[k];
+    const item = libraryStore.shown()[k];
     if (item) {
       e.preventDefault();
       insertLibraryItem(item, lastCanvasPoint());

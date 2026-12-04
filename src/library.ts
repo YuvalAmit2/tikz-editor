@@ -11,6 +11,10 @@ import { xcolorCss } from "./model/xcolor";
 import { freshCopies } from "./model/copies";
 import { waved } from "./model/wave";
 import { askText, store } from "./store";
+import type { DiagArrow, DiagCell, Diagram } from "./diagram/model";
+import { setLattice } from "./diagram/model";
+import { cellLabel, layoutOf } from "./diagram/labels";
+import { pasteDiag, selectedCells, setClip } from "./diagram/actions";
 
 export interface LibraryItem {
   name: string;
@@ -20,6 +24,8 @@ export interface LibraryItem {
   thumb: string;
   /** File name in the library folder (set when listed). */
   file?: string;
+  /** A piece of a diagram (cells moved so the top-left one is at 0, 0). */
+  diagram?: { cells: DiagCell[]; arrows: DiagArrow[] };
 }
 
 let items: LibraryItem[] = [];
@@ -36,6 +42,8 @@ export const libraryStore = {
   },
   version: () => version,
   items: () => items,
+  /** The items that go in what's open: diagram pieces in a diagram, figures otherwise. */
+  shown: () => items.filter((i) => !!i.diagram === !!store.get().scene.diagram),
 };
 
 export async function reloadLibrary() {
@@ -54,6 +62,7 @@ const boxOfObjs = (objs: Obj[]): Box | null => {
 };
 
 export async function saveSelectionToLibrary() {
+  if (store.get().scene.diagram) return saveDiagramToLibrary();
   const sel = store.selected();
   if (sel.length === 0) return store.flash("Select what to save first");
   const name = await askText("Save to library", { ok: "Save" });
@@ -103,12 +112,74 @@ export async function deleteLibraryItem(item: LibraryItem) {
  *  `scale`: smaller or larger than it was saved (½, 2). */
 export function insertLibraryItem(item: LibraryItem, where?: { x: number; y: number } | null, scale = 1) {
   const s = store.get();
+  if (!!item.diagram !== !!s.scene.diagram) return store.flash(item.diagram ? "That's a diagram: insert it into a diagram" : "That's a figure: insert it into a figure");
+  if (item.diagram) {
+    const d = s.scene.diagram!;
+    const L = layoutOf(d);
+    const rc = L.rcAt(where ?? { x: s.view.cx, y: s.view.cy });
+    // The library keeps square-lattice cells; on the hexagonal one, place them as setLattice would.
+    const piece = d.lattice === "hex" ? setLattice({ ...d, lattice: "square", cells: item.diagram.cells, arrows: [] }, "hex").cells : item.diagram.cells;
+    setClip({ cells: piece, arrows: item.diagram.arrows });
+    return pasteDiag(rc);
+  }
   const c = where ?? { x: s.view.cx, y: s.view.cy };
   const at = s.settings.snapToGrid ? snapGrid(c, s.settings.gridSize) : c;
   // Saved centred on the origin: scaled about it, then moved there.
   const m = { a: scale, b: 0, c: 0, d: scale, e: at.x, f: at.y };
   const copies = freshCopies(item.objects, m);
   store.commit({ ...s.scene, objects: [...s.scene.objects, ...copies] }, { selection: copies.map((o) => o.id), tool: "select", pointEdit: null, editingLabel: null });
+}
+
+async function saveDiagramToLibrary() {
+  const d = store.get().scene.diagram!;
+  let cells = selectedCells(d);
+  if (!cells.length) cells = d.cells;
+  if (!cells.length) return store.flash("Select cells to save first");
+  const name = await askText("Save to library", { ok: "Save" });
+  if (!name) return;
+  if (items.some((i) => i.name.toLowerCase() === name.toLowerCase()) && !window.confirm(`Replace “${name}” in the library?`)) return;
+  const ids = new Set(cells.map((c) => c.id));
+  const arrows = d.arrows.filter((a) => ids.has(a.from) && ids.has(a.to));
+  // Kept on the square lattice, top-left cell at (0, 0).
+  const sq = d.lattice === "hex" ? setLattice({ ...d, cells }, "square").cells : cells;
+  const r0 = Math.min(...sq.map((c) => c.r));
+  const c0 = Math.min(...sq.map((c) => c.c));
+  const piece = { cells: sq.map((c) => ({ ...c, r: c.r - r0, c: c.c - c0 })), arrows };
+  const item: LibraryItem = { name, created: Date.now(), objects: [], thumb: diagramThumb(d, cells, arrows), diagram: piece };
+  try {
+    await call("saveLibraryItem", { item });
+    store.flash(`Saved “${name}” to the library`);
+  } catch (e) {
+    store.flash(`Couldn't save: ${(e as Error).message}`);
+  }
+  await reloadLibrary();
+}
+
+/** A thumbnail of some of a diagram: its cells' text and its arrows as lines. */
+function diagramThumb(d: Diagram, cells: DiagCell[], arrows: DiagArrow[]): string {
+  const L = layoutOf(d);
+  const parts: string[] = [];
+  let b: Box | null = null;
+  for (const c of cells) {
+    const p = L.centre(c);
+    const o = cellLabel(d, c, p);
+    const e = getLabel(o);
+    const lb = labelNodeBox(o);
+    b = unionBox(b, lb ?? { minX: p.x - 0.2, maxX: p.x + 0.2, minY: p.y - 0.2, maxY: p.y + 0.2 });
+    const url = e && e.status === "ok" ? labelImage(e, 120) : null;
+    if (url && lb) parts.push(`<g transform="translate(${lb.minX},${lb.maxY}) scale(1,-1)"><image href="${esc(url)}" width="${lb.maxX - lb.minX}" height="${lb.maxY - lb.minY}" preserveAspectRatio="none"/></g>`);
+  }
+  for (const a of arrows) {
+    const g = L.arrow(a);
+    if (!g) continue;
+    const q = g.bez;
+    parts.push(`<path d="M${q[0].x},${q[0].y} C${q[1].x},${q[1].y} ${q[2].x},${q[2].y} ${q[3].x},${q[3].y}" stroke="${xcolorCss(a.style.color)}" stroke-width="1.2" vector-effect="non-scaling-stroke" fill="none"/>`);
+  }
+  const bb = b ?? { minX: -1, minY: -1, maxX: 1, maxY: 1 };
+  const pad = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY, 0.5) * 0.08;
+  const w = bb.maxX - bb.minX + 2 * pad;
+  const h = bb.maxY - bb.minY + 2 * pad;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bb.minX - pad} ${-(bb.minY - pad + h)} ${w} ${h}" preserveAspectRatio="xMidYMid meet"><g transform="scale(1,-1)">${parts.join("")}</g></svg>`;
 }
 
 // ---------------------------------------------------------------- thumbnails

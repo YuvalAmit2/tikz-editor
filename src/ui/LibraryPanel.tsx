@@ -15,7 +15,8 @@ export function LibraryPanel() {
   useEffect(() => {
     void reloadLibrary();
   }, []);
-  const all = libraryStore.items();
+  useStore((s) => !!s.scene.diagram);
+  const all = libraryStore.shown();
   const filter = q.trim().toLowerCase();
   const items = all.filter((i) => i.name.toLowerCase().includes(filter));
   return (

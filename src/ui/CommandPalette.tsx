@@ -54,7 +54,7 @@ function commands(): Cmd[] {
     { title: "Show library", run: () => store.set({ side: "library" }) },
     { title: "Settings", hint: "⌘,", run: () => store.set({ showSettings: true }) },
   ];
-  for (const it of libraryStore.items()) list.push({ title: `Insert ${it.name}`, hint: "library", run: () => insertLibraryItem(it) });
+  for (const it of libraryStore.shown()) list.push({ title: `Insert ${it.name}`, hint: "library", run: () => insertLibraryItem(it) });
   return list;
 }
 

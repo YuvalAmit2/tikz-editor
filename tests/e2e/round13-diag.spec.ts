@@ -205,3 +205,30 @@ test("panel: ends, line, sliders, sizes, lattice; save, reopen and compile", asy
   await page.waitForTimeout(800);
   await page.screenshot({ path: "test-results/round13-hex.png" });
 });
+
+test("the library keeps pieces of diagrams and inserts them into diagrams", async ({ page }) => {
+  await setup(page);
+  await newDiagram(page);
+  await write(page, 0, 0, "X");
+  await write(page, 0, 1, "Y");
+  await dragArrow(page, [0, 0], [0, 1]);
+  await page.keyboard.press("Meta+a");
+  await page.getByText("Add to library").click();
+  await page.getByTestId("prompt").locator("input").fill("xy piece");
+  await page.keyboard.press("Enter");
+  await page.getByTestId("tab-library").click();
+  await expect(page.getByTestId("library-item")).toHaveCount(1);
+  await page.getByTestId("library-item").click();
+  const d = await diag(page);
+  expect(d.cells).toHaveLength(4);
+  expect(d.arrows).toHaveLength(2);
+  // Not offered in a figure.
+  await page.getByTestId("new-figure").click();
+  await expect(page.getByTestId("library-item")).toHaveCount(0);
+  await page.keyboard.press("Control+Shift+Tab");
+  page.on("dialog", (dl) => dl.accept());
+  await page.getByTestId("library-item").hover();
+  await page.getByTestId("library-item").locator(".remove").click();
+  await expect(page.getByTestId("library-item")).toHaveCount(0);
+  await page.getByTestId("tab-library").evaluate(() => (window as any).__store.set({ side: "style" }));
+});

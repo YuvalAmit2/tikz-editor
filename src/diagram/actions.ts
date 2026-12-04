@@ -149,6 +149,7 @@ export function arrowAt(p: { x: number; y: number }, tol: number): DiagArrow | n
 // ---------------------------------------------------------------- keys, copy and paste
 
 let clip: { cells: DiagCell[]; arrows: DiagArrow[] } | null = null;
+export const setClip = (c: typeof clip) => (clip = c);
 
 export function copyDiag() {
   const d = diagram();
