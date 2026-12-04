@@ -21,6 +21,8 @@ function commands(): Cmd[] {
     { title: "Save as…", hint: "⇧⌘S", run: () => A.save(true) },
     { title: "Open…", hint: "⌘O", run: () => A.open() },
     { title: "New figure", hint: "⌘N", run: A.newFigure },
+    { title: "New diagram (tikz-cd)", run: A.newDiagram },
+    { title: "Text height marks on/off", run: () => void A.saveSettings({ ...store.get().settings, showHeightGuide: !store.get().settings.showHeightGuide }) },
     { title: "Copy \\tikzfig{…} for this figure", run: A.copyTikzfigCommand },
     { title: "Copy as tikzpicture (paste into a document)", run: A.copyTikz },
     { title: "Copy .tikz file contents (for \\tikzfig)", run: A.copyTikzFile },
