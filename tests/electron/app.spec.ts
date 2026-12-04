@@ -15,7 +15,7 @@ let work: string;
 test.beforeAll(async () => {
   home = mkdtempSync(path.join(os.tmpdir(), "tikz-app-home-"));
   work = mkdtempSync(path.join(os.tmpdir(), "tikz-app-work-"));
-  app = await electron.launch({ args: [root, path.join(work, "graphics/first.tikz")], env: { ...process.env, TIKZ_EDITOR_HOME: home, TIKZ_EDITOR_HIDDEN: "1", TIKZ_EDITOR_REPORTS: path.join(home, "reports") } as Record<string, string> });
+  app = await electron.launch({ args: [root, path.join(work, "graphics/first.tikz")], env: { ...process.env, TIKZ_EDITOR_HOME: home, TIKZ_EDITOR_HIDDEN: process.env.TIKZ_EDITOR_SHOW ? "" : "1", TIKZ_EDITOR_REPORTS: path.join(home, "reports") } as Record<string, string> });
   page = await app.firstWindow();
   await page.waitForFunction(() => (window as any).__store?.get().filePath);
   await page.evaluate(() => (window as any).__store.set({ view: { cx: 0, cy: 0, zoom: 40 } }));
@@ -98,6 +98,24 @@ test("File → New Tab and Close Tab (⌘T, ⌘W)", async () => {
   await fileMenu("Close Tab");
   await expect(page.getByTestId("tab")).toHaveCount(2);
   expect(await st<string>("s.filePath")).toBe(path.join(work, "graphics/second.tikz"));
+});
+
+test("a .diag path opens a diagram in its own tab", async () => {
+  const diag = path.join(work, "graphics/square.diag");
+  const p = spawn(electronBin, [root, diag], { env: { ...process.env, TIKZ_EDITOR_HOME: home }, stdio: "ignore" });
+  await new Promise((r) => p.on("exit", r));
+  await expect.poll(() => st<string>("s.filePath"), { timeout: 15_000 }).toBe(diag);
+  expect(await st<boolean>("!!s.scene.diagram")).toBe(true);
+  await expect(page.getByTestId("diagram-mode")).toBeVisible();
+  await page.evaluate(() => {
+    const s = (window as any).__store;
+    const d = s.get().scene.diagram;
+    s.commit({ ...s.get().scene, diagram: { ...d, cells: [{ id: "a", r: 0, c: 0, text: "A" }, { id: "b", r: 0, c: 1, text: "B" }], arrows: [{ id: "f", from: "a", to: "b", style: { color: "black", width: 0.4, line: "solid", start: "none", end: "arrow" }, labels: { left: { text: "f" } }, pos: 50, offset: 0, curve: 0, shorten: [0, 100] }] } });
+  });
+  await page.keyboard.press("Meta+s");
+  await expect.poll(() => existsSync(diag) && readFileSync(diag, "utf8")).toContain('\\arrow["f", from=1-1, to=1-2]');
+  await fileMenu("Close Tab");
+  await expect(page.getByTestId("tab")).toHaveCount(2);
 });
 
 test("⌘Enter saves and hides the window", async () => {
