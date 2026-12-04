@@ -184,10 +184,13 @@ test("panel: ends, line, sliders, sizes, lattice; save, reopen and compile", asy
   expect((await diag(page)).font).toBe("\\footnotesize");
   await page.getByTestId("preset-normal").click();
   expect((await diag(page)).colSep).toBeCloseTo(2, 1);
-  await expect(page.getByTestId("height-guide")).toBeVisible();
-  await page.getByTestId("height-marks").click();
+  // The panel's checkbox is the same switch as the one in Settings.
   await expect(page.getByTestId("height-guide")).toHaveCount(0);
   await page.getByTestId("height-marks").click();
+  await expect(page.getByTestId("height-guide")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__store.get().settings.showHeightGuide)).toBe(true);
+  await page.getByTestId("height-marks").click();
+  await expect(page.getByTestId("height-guide")).toHaveCount(0);
   // Save as a .diag, reopen it in a new tab.
   const dir = mkdtempSync(path.join(os.tmpdir(), "diag-e2e-"));
   const file = path.join(dir, "sq.diag");

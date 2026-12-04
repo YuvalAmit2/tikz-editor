@@ -2,6 +2,7 @@
 // selected cells' colour and size, the selected arrows' style (ends and line
 // laid out as in quiver: start | line | end), labels and placement.
 import { useRef } from "react";
+import { saveSettings } from "../actions";
 import { saveSelectionToLibrary } from "../library";
 import { FONT_SIZES, LINE_WIDTHS, type FontSize } from "../model/types";
 import type { Scene } from "../model/types";
@@ -86,6 +87,7 @@ export function DiagramPanel() {
 /** Grid, sizes and the page marks. */
 function DiagramSection({ d }: { d: Diagram }) {
   const tw = useStore((s) => s.settings.textWidthCm);
+  const marks = useStore((s) => s.settings.showHeightGuide);
   const fi = Math.max(0, FONT_SIZES.indexOf(d.font));
   return (
     <section>
@@ -106,7 +108,7 @@ function DiagramSection({ d }: { d: Diagram }) {
         ))}
       </div>
       <label className="check-row" title="Lines at a third, half and the whole of the text height (Settings)">
-        <input type="checkbox" checked={d.heightMarks !== false} onChange={(e) => setDiagram({ heightMarks: e.target.checked })} data-testid="height-marks" />
+        <input type="checkbox" checked={marks} onChange={(e) => void saveSettings({ ...store.get().settings, showHeightGuide: e.target.checked })} data-testid="height-marks" />
         <span>Text height marks</span>
       </label>
     </section>

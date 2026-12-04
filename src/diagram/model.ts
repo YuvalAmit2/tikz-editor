@@ -66,6 +66,7 @@ export interface Diagram {
   /** Text size of the cells (labels are \scriptstyle of it, as in tikz-cd). */
   font: FontSize;
   /** Show the ⅓, ½ and whole text height. */
+  /** Old files only: the marks now follow Settings (showHeightGuide). */
   heightMarks?: boolean;
   cells: DiagCell[];
   arrows: DiagArrow[];
@@ -76,7 +77,7 @@ export const DEFAULT_ARROW_STYLE: ArrowStyle = { color: "black", width: 0.4, lin
 /** About seven empty cells across the text width. */
 export function emptyDiagram(textWidthCm = 15.9): Diagram {
   const colSep = round2(textWidthCm / 7);
-  return { lattice: "square", colSep, rowSep: round2(colSep * 0.8), font: "", heightMarks: true, cells: [], arrows: [] };
+  return { lattice: "square", colSep, rowSep: round2(colSep * 0.8), font: "", cells: [], arrows: [] };
 }
 
 export const round2 = (x: number) => Math.round(x * 100) / 100;

@@ -127,7 +127,7 @@ export function Canvas() {
       >
         {s.settings.showGrid && !s.scene.diagram && <Grid size={size} z={z} tx={tx} ty={ty} grid={s.settings.gridSize} />}
         {(s.settings.showTextWidthGuide || s.scene.diagram) && <TextWidthGuide size={size} z={z} tx={tx} widthCm={s.settings.textWidthCm} cx={s.scene.diagram ? pageRegion(s)?.cx : undefined} />}
-        {(s.scene.diagram ? s.scene.diagram.heightMarks !== false : s.settings.showHeightGuide) && <TextHeightGuide size={size} z={z} ty={ty} heightCm={s.settings.textHeightCm} top={pageRegion(s)?.top ?? 0} />}
+        {s.settings.showHeightGuide && <TextHeightGuide size={size} z={z} ty={ty} heightCm={s.settings.textHeightCm} top={pageRegion(s)?.top ?? 0} />}
         {s.scene.diagram && (
           <g transform={`matrix(${z},0,0,${-z},${tx},${ty})`}>
             <DiagramView d={s.scene.diagram} z={z} view={{ minX: -tx / z, maxX: (size.w - tx) / z, minY: (ty - size.h) / z, maxY: ty / z }} />

@@ -8,6 +8,13 @@ const devUrl = process.env.VITE_DEV_SERVER_URL;
 app.setName("TikZ Editor");
 // Tests (and anyone who wants a separate profile) can choose the data folder.
 if (process.env.TIKZ_EDITOR_HOME) app.setPath("userData", process.env.TIKZ_EDITOR_HOME);
+// Opened from the Dock or another app (yalatex-editor), the PATH is the bare
+// system one, without TeX: every text label would fail to compile.
+{
+  const have = (process.env.PATH ?? "").split(":").filter(Boolean);
+  const extra = ["/Library/TeX/texbin", "/opt/homebrew/bin", "/usr/local/bin"].filter((d) => !have.includes(d));
+  process.env.PATH = [...have, ...extra].join(":");
+}
 
 /** A .tikz or .diag path passed on the command line (`tikz-editor graphics/torus.tikz`). */
 function fileFromArgv(argv: string[], cwd: string): string | null {

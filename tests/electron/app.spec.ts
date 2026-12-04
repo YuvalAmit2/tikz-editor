@@ -7,6 +7,10 @@ import path from "node:path";
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "../..");
 const electronBin = path.join(root, "node_modules/.bin/electron");
 
+// The PATH an app gets when opened from the Dock or from yalatex-editor: no
+// TeX on it. The app must find pdflatex anyway ("labels compile in the app").
+const DOCK_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+
 let app: ElectronApplication;
 let page: Page;
 let home: string;
@@ -15,7 +19,7 @@ let work: string;
 test.beforeAll(async () => {
   home = mkdtempSync(path.join(os.tmpdir(), "tikz-app-home-"));
   work = mkdtempSync(path.join(os.tmpdir(), "tikz-app-work-"));
-  app = await electron.launch({ args: [root, path.join(work, "graphics/first.tikz")], env: { ...process.env, TIKZ_EDITOR_HOME: home, TIKZ_EDITOR_HIDDEN: process.env.TIKZ_EDITOR_SHOW ? "" : "1", TIKZ_EDITOR_REPORTS: path.join(home, "reports") } as Record<string, string> });
+  app = await electron.launch({ args: [root, path.join(work, "graphics/first.tikz")], env: { ...process.env, PATH: DOCK_PATH, TIKZ_EDITOR_HOME: home, TIKZ_EDITOR_HIDDEN: process.env.TIKZ_EDITOR_SHOW ? "" : "1", TIKZ_EDITOR_REPORTS: path.join(home, "reports") } as Record<string, string> });
   page = await app.firstWindow();
   await page.waitForFunction(() => (window as any).__store?.get().filePath);
   await page.evaluate(() => (window as any).__store.set({ view: { cx: 0, cy: 0, zoom: 40 } }));
