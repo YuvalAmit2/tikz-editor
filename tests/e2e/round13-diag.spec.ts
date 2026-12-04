@@ -39,6 +39,7 @@ async function write(page: Page, r: number, c: number, text: string) {
   await page.mouse.dblclick(...(await cell(page, r, c)));
   await page.keyboard.type(text);
   await page.keyboard.press("Enter");
+  await page.waitForTimeout(250); // the text panel closes and the canvas grows back
 }
 
 async function dragArrow(page: Page, a: [number, number], b: [number, number]) {
@@ -119,8 +120,8 @@ test("cells move by their outer part; empty outer parts select with a box", asyn
   await square(page);
   await page.waitForTimeout(600);
   // Grab B's outer ring and drop it one column right.
-  const from = await cell(page, 0, 2, 0, 0.5);
-  const to = await cell(page, 0, 3, 0, 0.5);
+  const from = await cell(page, 0, 2, 0, 0.45);
+  const to = await cell(page, 0, 3, 0, 0.45);
   await page.mouse.move(...from);
   await page.mouse.down();
   await page.mouse.move(...to, { steps: 6 });
@@ -146,7 +147,7 @@ test("cells move by their outer part; empty outer parts select with a box", asyn
   // Delete takes them (and every arrow to them) away.
   await page.keyboard.press("Backspace");
   d = await diag(page);
-  expect(d.cells.map((c: any) => c.text).sort()).toEqual(["A", "B"]);
+  expect(d.cells.map((c: any) => [c.r, c.c, c.text]).sort().join(";")).toEqual("0,0,A;0,2,B");
   expect(d.arrows).toHaveLength(1);
 });
 
@@ -231,4 +232,61 @@ test("the library keeps pieces of diagrams and inserts them into diagrams", asyn
   await page.getByTestId("library-item").locator(".remove").click();
   await expect(page.getByTestId("library-item")).toHaveCount(0);
   await page.getByTestId("tab-library").evaluate(() => (window as any).__store.set({ side: "style" }));
+});
+
+// ---------------------------------------------------------------- the figure editor
+
+const commitFig = (page: Page, objects: unknown[], selection: string[] = []) =>
+  page.evaluate(([objects, selection]) => {
+    const s = (window as any).__store;
+    const style = { stroke: "black", width: 0.6, dash: "solid", fill: null, arrowStart: false, arrowEnd: false };
+    s.commit({ version: 1, objects: (objects as any[]).map((o) => ({ style, ...o })) }, { selection, view: { cx: 0, cy: 0, zoom: 40 } });
+  }, [objects, selection] as const);
+const line = { id: "a", type: "path", pts: [{ x: -3, y: 0 }, { x: 3, y: 0 }], closed: false };
+
+test("figure editor: the same ends (two heads, hook, flat end) as diagrams", async ({ page }) => {
+  await setup(page);
+  await commitFig(page, [line], ["a"]);
+  await expect(page.getByTestId("ends-grid")).toBeVisible();
+  await page.getByTestId("start-hook").click();
+  await page.getByTestId("end-twohead").click();
+  const st = await page.evaluate(() => (window as any).__store.get().scene.objects[0].style);
+  expect(st).toMatchObject({ startTip: "hook", endTip: "twohead", arrowStart: false, arrowEnd: false });
+  await page.getByTestId("end-arrow").click();
+  expect(await page.evaluate(() => (window as any).__store.get().scene.objects[0].style)).toMatchObject({ arrowEnd: true, endTip: undefined });
+  await page.screenshot({ path: "test-results/round13-fig-ends.png" });
+});
+
+test("figure editor: text along a straight line", async ({ page }) => {
+  await setup(page);
+  await commitFig(page, [line], ["a"]);
+  await page.getByTestId("curve-text").fill("along the line");
+  await page.getByTestId("curve-text").press("Enter");
+  const o = await page.evaluate(() => (window as any).__store.get().scene.objects[0]);
+  expect(o.text).toBe("along the line");
+  await expect(page.locator("textPath")).toHaveText("along the line");
+});
+
+test("figure editor: text height marks (off by default) and the way back", async ({ page }) => {
+  await setup(page);
+  await commitFig(page, []);
+  await expect(page.getByTestId("height-guide")).toHaveCount(0);
+  await page.evaluate(() => { const s = (window as any).__store; s.set({ settings: { ...s.get().settings, showHeightGuide: true } }); });
+  await expect(page.getByTestId("height-guide")).toBeVisible();
+  // Far away: the button takes you back, even with nothing drawn.
+  await page.evaluate(() => (window as any).__store.set({ view: { cx: 200, cy: 200, zoom: 40 } }));
+  await expect(page.getByTestId("back-to-drawing")).toBeVisible();
+  await page.getByTestId("back-to-drawing").click();
+  await expect(page.getByTestId("back-to-drawing")).toHaveCount(0);
+  await page.evaluate(() => { const s = (window as any).__store; s.set({ settings: { ...s.get().settings, showHeightGuide: false } }); });
+});
+
+test("diagram: away from it, Back to the drawing", async ({ page }) => {
+  await setup(page);
+  await newDiagram(page);
+  await expect(page.getByTestId("back-to-drawing")).toHaveCount(0);
+  await page.evaluate(() => (window as any).__store.set({ view: { cx: 100, cy: -100, zoom: 40 } }));
+  await expect(page.getByTestId("back-to-drawing")).toBeVisible();
+  await page.getByTestId("back-to-drawing").click();
+  await expect(page.getByTestId("back-to-drawing")).toHaveCount(0);
 });

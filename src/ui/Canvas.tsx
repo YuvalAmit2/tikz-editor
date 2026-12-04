@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { zoomAt, zoomToFit } from "../actions";
 import { getLabel, labelBox, labelImage, labelNodeBox, labelStore } from "../labels/render";
 import { geomBox, ptToCm, sub, len, unionBox, type Box } from "../model/geometry";
-import { endKind, type CurveObj, type Obj, type Style, type TipKind, type Vec } from "../model/types";
+import { endKind, hasPathText, type PathObj, type CurveObj, type Obj, type Style, type TipKind, type Vec } from "../model/types";
 import { tickEnds } from "../model/ticks";
 import { patternLook, xcolorCss } from "../model/xcolor";
 import { markStep, styledMarks } from "../model/marks";
@@ -266,6 +266,25 @@ function EndTip({ kind, tip, from, st, z }: { kind: TipKind; tip: Vec; from: Vec
   if (kind === "arrow") return <ArrowTip tip={tip} from={from} st={st} z={z} />;
   const lw = ptToCm(st.width);
   const col = xcolorCss(st.stroke);
+  if (kind === "twohead") {
+    // Two arrowheads, the second a little behind the first (TikZ's >>).
+    const d0 = sub(tip, from);
+    const l0 = len(d0) || 1;
+    const step = ptToCm(2.2) + 3.5 * lw;
+    const t2 = { x: tip.x - (d0.x / l0) * step * 0.7, y: tip.y - (d0.y / l0) * step * 0.7 };
+    return <g><ArrowTip tip={tip} from={from} st={st} z={z} /><ArrowTip tip={t2} from={{ x: t2.x - d0.x, y: t2.y - d0.y }} st={st} z={z} /></g>;
+  }
+  if (kind === "hook") {
+    // A hook curling round, bulging out past the end (arrows.meta Hooks[right]).
+    const d0 = sub(tip, from);
+    const l0 = len(d0) || 1;
+    const u = { x: d0.x / l0, y: d0.y / l0 };
+    const n = { x: u.y, y: -u.x }; // to the right of the line's direction
+    const r = ptToCm(1.9) + lw;
+    const q = { x: tip.x + n.x * 2 * r, y: tip.y + n.y * 2 * r };
+    const k = 1.33 * r;
+    return <path d={`M${tip.x},${tip.y} C${tip.x + u.x * k},${tip.y + u.y * k} ${q.x + u.x * k},${q.y + u.y * k} ${q.x},${q.y}`} fill="none" stroke={col} strokeWidth={Math.max(lw, 0.75 / z)} strokeLinecap="round" />;
+  }
   if (kind === "dot") return <circle cx={tip.x} cy={tip.y} r={ptToCm(1.3) + 0.9 * lw} fill={col} />;
   const d = sub(tip, from);
   const l = len(d) || 1;
@@ -324,11 +343,17 @@ function MidMarks({ o, st, z }: { o: Obj; st: Style; z: number }) {
 const FONT_PT: Record<string, number> = { "\\tiny": 6, "\\scriptsize": 8, "\\footnotesize": 9, "\\small": 10, "": 10.95, "\\large": 12, "\\Large": 14.4, "\\LARGE": 17.28 };
 
 /** Text along a curve. Drawn in a y-down frame so the letters stand upright. */
-function CurveTextView({ o }: { o: Extract<Obj, { type: "curve" }> }) {
-  const segs = curveSegments(o);
-  if (!segs.length) return null;
+function CurveTextView({ o }: { o: Extract<Obj, { type: "curve" | "path" }> }) {
   const f = (p: Vec) => `${p.x},${-p.y}`;
-  const d = `M${f(segs[0].a)}` + segs.map((s) => ` C${f(s.c1)} ${f(s.c2)} ${f(s.b)}`).join("");
+  let d: string;
+  if (o.type === "path") {
+    if (o.pts.length < 2) return null;
+    d = o.pts.map((p, i) => `${i ? "L" : "M"}${f(p)}`).join(" ");
+  } else {
+    const segs = curveSegments(o);
+    if (!segs.length) return null;
+    d = `M${f(segs[0].a)}` + segs.map((s) => ` C${f(s.c1)} ${f(s.c2)} ${f(s.b)}`).join("");
+  }
   const id = "tp-" + o.id;
   const plain = o.text!.replace(/\$/g, "").replace(/\\[a-zA-Z]+\s*/g, "").replace(/[{}|]/g, "");
   return (
@@ -344,7 +369,7 @@ function CurveTextView({ o }: { o: Extract<Obj, { type: "curve" }> }) {
 }
 
 function ObjView({ o, z }: { o: Obj; z: number }) {
-  if (o.type === "curve" && o.text) return <TextCurveView o={o} z={z} />;
+  if (hasPathText(o)) return <TextCurveView o={o} z={z} />;
   // Hidden: faint, so it can still be found and selected.
   if (o.hidden)
     return (
@@ -357,7 +382,7 @@ function ObjView({ o, z }: { o: Obj; z: number }) {
 
 /** Text along a curve. With its line hidden, the line isn't drawn at all
  *  (just faintly while selected, to edit it). */
-function TextCurveView({ o, z }: { o: CurveObj; z: number }) {
+function TextCurveView({ o, z }: { o: CurveObj | PathObj; z: number }) {
   const selected = useStore((s) => s.selection.includes(o.id));
   return (
     <g data-id={o.id}>

@@ -128,8 +128,9 @@ export class Layout {
     const R = this.cellRect(r, c);
     const p = { x: (R.minX + R.maxX) / 2, y: (R.minY + R.maxY) / 2 };
     const s = cell ? this.textSize(cell) : null;
-    const hw = Math.min((R.maxX - R.minX) * 0.4, Math.max((R.maxX - R.minX) * 0.27, (s?.w ?? 0) / 2 + 0.1));
-    const hh = Math.min((R.maxY - R.minY) * 0.4, Math.max((R.maxY - R.minY) * 0.27, (s?.h ?? 0) / 2 + 0.1));
+    // Around the text (a little more for tiny text); an empty cell: its middle.
+    const hw = Math.min((R.maxX - R.minX) * 0.4, s ? Math.max(s.w / 2 + 0.1, 0.22) : (R.maxX - R.minX) * 0.27);
+    const hh = Math.min((R.maxY - R.minY) * 0.4, s ? Math.max(s.h / 2 + 0.1, 0.22) : (R.maxY - R.minY) * 0.27);
     return { minX: p.x - hw, maxX: p.x + hw, minY: p.y - hh, maxY: p.y + hh };
   }
 
@@ -153,7 +154,7 @@ export class Layout {
       // The nearer of the two cells beside this half column.
       c = Math.abs(p.x - this.x(c - 1)) < Math.abs(p.x - this.x(c + 1)) ? c - 1 : c + 1;
     }
-    return { r, c };
+    return { r: r || 0, c: c || 0 }; // no -0
   }
 
   /** Half sizes of the box an arrow stops at. */

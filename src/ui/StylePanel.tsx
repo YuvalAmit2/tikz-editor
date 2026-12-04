@@ -5,14 +5,14 @@ import { geomBox } from "../model/geometry";
 import { toChain } from "../model/trim";
 import { saveSelectionToLibrary } from "../library";
 import { useState } from "react";
-import { FONT_SIZES, LINE_WIDTHS, PATTERNS, endKind, type Anchor, type Dash, type Obj, type Pattern, type Style, type TipKind } from "../model/types";
+import { hasPathText, FONT_SIZES, LINE_WIDTHS, PATTERNS, endKind, type Anchor, type Dash, type Obj, type Pattern, type Style, type TipKind } from "../model/types";
 import { WAVES } from "../model/wave";
 import { withSides } from "../model/ticks";
 import { componentAt, componentPieces, components, componentStyles, piecesSvgD } from "../model/parts";
 import { PALETTE, TINTS, isCustomColor, splitTint, xcolorCss } from "../model/xcolor";
 import { askText, store, useStore, type PointLook } from "../store";
 import { POINT_LOOKS } from "./Toolbar";
-import { DiagramPanel } from "../diagram/DiagramPanel";
+import { DiagramPanel, TipIcon } from "../diagram/DiagramPanel";
 
 const withTint = (base: string, tint: number) => (tint >= 100 || isCustomColor(base) ? base : `${base}!${tint}`);
 
@@ -288,7 +288,7 @@ function FigurePanel() {
       {hasLine && !onlyLabels && !onlyPoints && (!pieceMode || objs[0].type === "path") && (
         <section>
           <h4>Arrows</h4>
-          {hasOpen && !pieceMode && <EndsRow side="start" st={st} />}
+          {hasOpen && !pieceMode && <EndsGrid st={st} />}
           <Seg
             value={st.midTip ? undefined : (st.mid ?? 0)}
             onPick={(mid) => applyStyle({ mid: mid || undefined, midTip: undefined })}
@@ -314,7 +314,6 @@ function FigurePanel() {
               testid="midtip"
             />
           )}
-          {hasOpen && !pieceMode && <EndsRow side="end" st={st} />}
         </section>
       )}
 
@@ -398,7 +397,7 @@ function FigurePanel() {
         </section>
       )}
 
-      {objs.length === 1 && objs[0].type === "curve" && !objs[0].closed && <CurveText o={objs[0]} />}
+      {objs.length === 1 && (objs[0].type === "curve" || objs[0].type === "path") && !objs[0].closed && <CurveText o={objs[0]} />}
 
       {curves > 0 && (
         <section>
@@ -425,9 +424,9 @@ function FigurePanel() {
 
       {objs.length > 0 && (
         <section>
-          <label className="check-row" title={objs.length === 1 && objs[0].type === "curve" && objs[0].text ? "Hide the line; the text along it stays" : "Hidden objects aren't in the TikZ; they show faintly here"}>
+          <label className="check-row" title={objs.length === 1 && hasPathText(objs[0]) ? "Hide the line; the text along it stays" : "Hidden objects aren't in the TikZ; they show faintly here"}>
             <input type="checkbox" checked={objs.every((o) => o.hidden)} onChange={toggleHidden} data-testid="hide-toggle" />
-            <span>{objs.length === 1 && objs[0].type === "curve" && objs[0].text ? "Hide the line" : "Hidden"}</span>
+            <span>{objs.length === 1 && hasPathText(objs[0]) ? "Hide the line" : "Hidden"}</span>
             <K k="⇧⌘H" />
           </label>
           {objs.length > 1 && !objs.every((o) => o.group && o.group === objs[0].group) && (
@@ -464,7 +463,7 @@ function FigurePanel() {
 
 /** Text written along a curve (TikZ's "text along path"). The line is drawn
  *  too unless it's hidden. */
-function CurveText({ o }: { o: Extract<Obj, { type: "curve" }> }) {
+function CurveText({ o }: { o: Extract<Obj, { type: "curve" | "path" }> }) {
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? o.text ?? "";
   const commit = () => {
@@ -475,10 +474,10 @@ function CurveText({ o }: { o: Extract<Obj, { type: "curve" }> }) {
   };
   return (
     <section className="text-row">
-      <h4>Text along the curve</h4>
+      <h4>Text along the {o.type === "path" ? "line" : "curve"}</h4>
       <input
         value={value}
-        placeholder="Write along the curve…"
+        placeholder={o.type === "path" ? "Write along the line…" : "Write along the curve…"}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -641,27 +640,39 @@ function ArrowIcon({ start, end, mid, kind = "arrow" }: { start?: boolean; end?:
   );
 }
 
-/** What goes at one end of the line: nothing, an arrowhead, a bar or a dot. */
-function EndsRow({ side, st }: { side: "start" | "end"; st: Style }) {
-  const cur = endKind(st, side) ?? "none";
-  const pick = (v: TipKind | "none") => {
-    const tip = v === "bar" || v === "dot" ? v : undefined;
+const END_KINDS: { v: TipKind | "none"; title: string }[] = [
+  { v: "none", title: "nothing" },
+  { v: "arrow", title: "an arrowhead" },
+  { v: "twohead", title: "two heads (onto)" },
+  { v: "hook", title: "a hook (into)" },
+  { v: "bar", title: "a flat end" },
+  { v: "dot", title: "a dot" },
+];
+
+/** What goes at each end of the line, start | end (as in diagrams; the
+ *  line's pattern is chosen separately). */
+function EndsGrid({ st }: { st: Style }) {
+  const pick = (side: "start" | "end", v: TipKind | "none") => {
+    const tip = v === "none" || v === "arrow" ? undefined : v;
     applyStyle(side === "start" ? { arrowStart: v === "arrow", startTip: tip } : { arrowEnd: v === "arrow", endTip: tip });
   };
-  const icon = (k: TipKind | "none") => <ArrowIcon start={side === "start" && k !== "none"} end={side === "end" && k !== "none"} kind={k === "none" ? "arrow" : k} />;
-  const where = side === "start" ? "start" : "end";
+  const col = (side: "start" | "end") => {
+    const cur = endKind(st, side) ?? "none";
+    return (
+      <div className="col">
+        {END_KINDS.map((k) => (
+          <button key={k.v} className={cur === k.v ? "active" : ""} title={`${side === "start" ? "Start" : "End"}: ${k.title}`} onClick={() => pick(side, k.v)} data-testid={`${side}-${k.v}`}>
+            <TipIcon kind={k.v} dir={side === "start" ? -1 : 1} />
+          </button>
+        ))}
+      </div>
+    );
+  };
   return (
-    <Seg<TipKind | "none">
-      value={cur}
-      onPick={pick}
-      testid={side}
-      options={[
-        { v: "none", label: icon("none"), title: `Nothing at the ${where}` },
-        { v: "arrow", label: icon("arrow"), title: `An arrow at the ${where}` },
-        { v: "bar", label: icon("bar"), title: `A bar at the ${where}` },
-        { v: "dot", label: icon("dot"), title: `A dot at the ${where}` },
-      ]}
-    />
+    <div className="ends-grid" data-testid="ends-grid">
+      {col("start")}
+      {col("end")}
+    </div>
   );
 }
 

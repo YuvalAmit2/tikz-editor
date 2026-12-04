@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 import { copy, deleteSelection, duplicate, flipH, flipV, groupSelection, heightPairs, reorder, smartLabel, toggleHeight, toggleHidden, ungroupSelection } from "../actions";
 import { showsHeight } from "../model/height";
+import { hasPathText } from "../model/types";
 import { saveSelectionToLibrary } from "../library";
 import { store, useStore } from "../store";
 
@@ -43,7 +44,7 @@ export function ContextMenu() {
   const objs = store.selected();
   const labels = objs.every((o) => o.type === "label");
   const hidden = objs.every((o) => o.hidden);
-  const textCurve = objs.length === 1 && objs[0].type === "curve" && !!objs[0].text;
+  const textCurve = objs.length === 1 && hasPathText(objs[0]);
   const grouped = objs.some((o) => o.group);
   const pairs = objs.length > 1 ? heightPairs() : [];
   const heightOn = pairs.length > 0 && pairs.every(([a, b]) => showsHeight(a, b));

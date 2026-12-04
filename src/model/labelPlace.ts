@@ -3,6 +3,7 @@
 import { dist, ellipsePoint, geomBox, pathSegments, unionBox, type Box } from "./geometry";
 import { sampleCurve } from "./curve";
 import type { Anchor, LabelObj, Obj, Vec } from "./types";
+import { hasPathText } from "./types";
 import { braceTip } from "./wave";
 
 interface Candidate {
@@ -25,7 +26,7 @@ function strokes(objs: Obj[]): [Vec, Vec][] {
   const out: [Vec, Vec][] = [];
   for (const o of objs) {
     // Text along a curve and a fill with no outline count too (their edge is a line to keep clear of).
-    if (o.style.stroke === null && o.type !== "point" && !o.style.fill && !(o.type === "curve" && o.text)) continue;
+    if (o.style.stroke === null && o.type !== "point" && !o.style.fill && !hasPathText(o)) continue;
     if (o.type === "path") out.push(...pathSegments(o));
     else if (o.type === "curve") {
       const pts = sampleCurve(o, 16);
@@ -79,7 +80,7 @@ function boxAt(p: Vec, anchor: Anchor, size: { w: number; h: number }): Box {
 
 /** Does a line of this object count for keeping labels clear? (A hidden
  *  text curve still shows its text.) */
-const obstacle = (o: Obj) => o.type !== "label" && (!o.hidden || (o.type === "curve" && !!o.text));
+const obstacle = (o: Obj) => o.type !== "label" && (!o.hidden || hasPathText(o));
 
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX)) * Math.max(0, Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY));
 

@@ -40,7 +40,7 @@ export interface Style {
 }
 
 /** What goes at the start, middle or end of a line besides an arrowhead. */
-export type Tip = "bar" | "dot";
+export type Tip = "bar" | "dot" | "twohead" | "hook";
 export type TipKind = "arrow" | Tip;
 
 /** What's at the start / end of the line: an arrowhead, a bar, a dot, or nothing. */
@@ -141,6 +141,9 @@ export interface PathObj extends Base {
   holes?: (PathObj | CurveObj)[];
   /** Made as a regular polygon: its number of sides can be changed. */
   regular?: boolean;
+  /** Text written along the line (open paths; see CurveObj.text). */
+  text?: string;
+  textFont?: FontSize;
 }
 
 /** Ellipse (circle when rx = ry), rotated by `rot` degrees about its centre. */
@@ -227,6 +230,11 @@ export interface CurveObj extends Base {
 }
 
 export type Obj = PathObj | EllipseObj | PointObj | LabelObj | CurveObj;
+
+/** A line or curve with text written along it (TikZ "text along path"). */
+export function hasPathText(o: Obj): o is (CurveObj | PathObj) & { text: string } {
+  return (o.type === "curve" || (o.type === "path" && !o.closed)) && !!o.text;
+}
 
 export interface Scene {
   version: 1;

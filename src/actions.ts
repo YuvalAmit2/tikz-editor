@@ -3,7 +3,7 @@ import { call, isElectron } from "./api/client";
 import { clearLabelCache } from "./labels/render";
 import { scalingAbout, rotationAbout, transformObj, translation, unionBox, geomBox, sceneGeomBox, type Box } from "./model/geometry";
 import type { Settings } from "./model/settings";
-import { emptyScene, newId, type Anchor, type Dash, type LabelObj, type Obj, type Style } from "./model/types";
+import { emptyScene, hasPathText, newId, type Anchor, type Dash, type LabelObj, type Obj, type Style } from "./model/types";
 import { placeLabel, spotAt } from "./model/labelPlace";
 import { componentAt, components, componentStyles, withPartStyle } from "./model/parts";
 import { sceneToPicture, sceneToTikz, tikzToScene } from "./tikz/export";
@@ -558,7 +558,7 @@ export function toggleHidden() {
   if (!sel.length) return store.flash("Select something to hide");
   const hide = !sel.every((o) => o.hidden);
   store.commit(store.withReplaced(sel.map((o) => ({ ...o, hidden: hide || undefined }) as Obj)));
-  store.flash(hide ? (sel.length === 1 && sel[0].type === "curve" && sel[0].text ? "Line hidden (the text stays)" : "Hidden: not in the TikZ") : "Shown again");
+  store.flash(hide ? (sel.length === 1 && hasPathText(sel[0]) ? "Line hidden (the text stays)" : "Hidden: not in the TikZ") : "Shown again");
 }
 
 /** ⌘G: the selection becomes one group (selected and moved together). */

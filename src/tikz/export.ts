@@ -9,7 +9,7 @@ import { labelBody, labelNodeOpts } from "../labels/mode";
 import { sceneGeomBox, transformObj, translation } from "../model/geometry";
 import { curveSegments } from "../model/curve";
 import { strokeRuns } from "../model/height";
-import { endKind, type Obj, type Pattern, type Scene, type Style } from "../model/types";
+import { endKind, hasPathText, type Obj, type Pattern, type Scene, type Style } from "../model/types";
 import { patternLook } from "../model/xcolor";
 import { marksTikz } from "../model/marks";
 import { waved } from "../model/wave";
@@ -43,7 +43,7 @@ function styleOpts(s: Style, opts: { arrows: boolean }): string[] {
 }
 
 /** TikZ's arrow tips: at the start of a line and at its end. */
-const TIP_TEX = { arrow: { start: "<", end: ">" }, bar: { start: "|", end: "|" }, dot: { start: "*", end: "*" } };
+const TIP_TEX = { arrow: { start: "<", end: ">" }, bar: { start: "|", end: "|" }, dot: { start: "*", end: "*" }, twohead: { start: "<<", end: ">>" }, hook: { start: "{Hooks[right]}", end: "{Hooks[right]}" } };
 
 /** A hatched fill. At full strength, TikZ's named pattern; lighter tints
  *  space the hatching out (patterns.meta). */
@@ -87,7 +87,7 @@ function partedToTikz(o: Obj, others: Obj[]): string | null {
 }
 
 function objToTikz(o: Obj, others: Obj[] = []): string | null {
-  if (o.type === "curve" && o.text) {
+  if (hasPathText(o)) {
     // The line (unless hidden), then the text along it.
     const line = o.hidden ? null : objToTikz({ ...o, text: undefined }, others);
     const text = curveTextTikz(o);
@@ -107,12 +107,18 @@ function objToTikz(o: Obj, others: Obj[] = []): string | null {
   return [plainToTikz(o), marksTikz(o, fmt)].filter(Boolean).join("\n") || null;
 }
 
-function curveTextTikz(o: Extract<Obj, { type: "curve" }>): string | null {
+function curveTextTikz(o: Extract<Obj, { type: "curve" | "path" }>): string | null {
   {
-    const segs = curveSegments(o);
-    if (!segs.length) return null;
-    let body = coord(segs[0].a);
-    for (const s of segs) body += ` .. controls ${coord(s.c1)} and ${coord(s.c2)} .. ${coord(s.b)}`;
+    let body: string;
+    if (o.type === "path") {
+      if (o.pts.length < 2) return null;
+      body = o.pts.map(coord).join(" -- ");
+    } else {
+      const segs = curveSegments(o);
+      if (!segs.length) return null;
+      body = coord(segs[0].a);
+      for (const s of segs) body += ` .. controls ${coord(s.c1)} and ${coord(s.c2)} .. ${coord(s.b)}`;
+    }
     const fmtTxt = [o.textFont, o.style.stroke && o.style.stroke !== "black" ? `\\color{${o.style.stroke}}` : ""].filter(Boolean).join("");
     const text = (fmtTxt ? `|${fmtTxt}|` : "") + o.text;
     return `\\path[decorate,decoration={text along path,text={${text}},text align=center}] ${body};`;
@@ -208,7 +214,7 @@ export function sceneToPicture(scene: Scene): string {
   const m = box ? translation(-Math.round(((box.minX + box.maxX) / 2) * 4) / 4, -Math.round(((box.minY + box.maxY) / 2) * 4) / 4) : null;
   const objs = m ? scene.objects.map((o) => transformObj(o, m)) : scene.objects;
   const lines: string[] = [];
-  const libs = [objs.some((o) => o.type === "curve" && o.text) && "decorations.text", objs.some((o) => o.style.pattern && o.style.fill && !o.hidden) && "patterns", objs.some((o) => o.style.pattern && o.style.fill && !o.hidden && patternLook(o.style.fill).gap !== 3) && "patterns.meta"].filter(Boolean);
+  const libs = [objs.some((o) => hasPathText(o)) && "decorations.text", objs.some((o) => !o.hidden && (o.style.startTip === "hook" || o.style.endTip === "hook")) && "arrows.meta", objs.some((o) => o.style.pattern && o.style.fill && !o.hidden) && "patterns", objs.some((o) => o.style.pattern && o.style.fill && !o.hidden && patternLook(o.style.fill).gap !== 3) && "patterns.meta"].filter(Boolean);
   if (libs.length) lines.push(`% needs \\usetikzlibrary{${libs.join(",")}}`);
   lines.push("\\begin{tikzpicture}");
   for (const o of objs) {
