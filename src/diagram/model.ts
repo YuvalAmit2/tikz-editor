@@ -1,0 +1,179 @@
+// Commutative diagrams (.diag files): a grid of cells with math in them and
+// arrows between cells, written out as tikz-cd. Much of how this works (cells
+// that size themselves, dragging between cells to make an arrow, the arrow
+// options: position, offset, curve, length) follows quiver
+// (https://q.uiver.app, MIT licence, by Nathanael Arkor); the code is our own.
+import { newId, type FontSize } from "../model/types";
+
+/** What goes at an end of an arrow. */
+export type DTip = "none" | "arrow" | "twohead" | "hook" | "bar";
+export type DLine = "solid" | "dashed" | "dotted" | "squiggly" | "double";
+export type LabelSlot = "left" | "mid" | "right";
+export const LABEL_SLOTS: LabelSlot[] = ["left", "mid", "right"];
+
+export interface DiagCell {
+  id: string;
+  /** Row (down) and column (right). On the hexagonal lattice, columns are
+   *  half steps and r + c is even. */
+  r: number;
+  c: number;
+  /** Math, as typed (tikz-cd cells are in math mode). */
+  text: string;
+  /** xcolor expression; black when unset. */
+  color?: string;
+  /** Text size of this cell when not the diagram's. */
+  font?: FontSize;
+}
+
+export interface DiagLabel {
+  text: string;
+  /** Written along the arrow (TikZ "sloped") instead of upright. */
+  along?: boolean;
+}
+
+export interface ArrowStyle {
+  /** xcolor expression for the arrow and its labels. */
+  color: string;
+  /** Line width in pt (0.4: tikz-cd's own). */
+  width: number;
+  line: DLine;
+  start: DTip;
+  end: DTip;
+}
+
+export interface DiagArrow {
+  id: string;
+  from: string;
+  to: string;
+  style: ArrowStyle;
+  labels: Partial<Record<LabelSlot, DiagLabel>>;
+  /** Where along the arrow its labels sit, 0–100 (quiver's "position"). */
+  pos: number;
+  /** Sideways shift in steps of tikz-cd's shift left (negative: right). */
+  offset: number;
+  /** Bend in steps of 15° (negative: the other way). */
+  curve: number;
+  /** The part of the arrow that's drawn, in % of its length from the start
+   *  (quiver's "length"): [0, 100] is all of it. */
+  shorten: [number, number];
+}
+
+export interface Diagram {
+  lattice: "square" | "hex";
+  /** Size of an empty cell, in cm: across (column sep) and down (row sep). */
+  colSep: number;
+  rowSep: number;
+  /** Text size of the cells (labels are \scriptstyle of it, as in tikz-cd). */
+  font: FontSize;
+  /** Show the ⅓, ½ and whole text height. */
+  heightMarks?: boolean;
+  cells: DiagCell[];
+  arrows: DiagArrow[];
+}
+
+export const DEFAULT_ARROW_STYLE: ArrowStyle = { color: "black", width: 0.4, line: "solid", start: "none", end: "arrow" };
+
+/** About seven empty cells across the text width. */
+export function emptyDiagram(textWidthCm = 15.9): Diagram {
+  const colSep = round2(textWidthCm / 7);
+  return { lattice: "square", colSep, rowSep: round2(colSep * 0.8), font: "", heightMarks: true, cells: [], arrows: [] };
+}
+
+export const round2 = (x: number) => Math.round(x * 100) / 100;
+
+/** Size presets: (cell across, cell down, text size), relative to the text width. */
+export const SIZE_PRESETS: { name: string; across: number; font: FontSize }[] = [
+  { name: "Small", across: 10, font: "\\footnotesize" },
+  { name: "Normal", across: 7, font: "" },
+  { name: "Large", across: 5, font: "\\large" },
+];
+
+export function newArrow(from: string, to: string, style: ArrowStyle = DEFAULT_ARROW_STYLE): DiagArrow {
+  return { id: newId(), from, to, style: { ...style }, labels: {}, pos: 50, offset: 0, curve: 0, shorten: [0, 100] };
+}
+
+export const cellAt = (d: Diagram, r: number, c: number) => d.cells.find((x) => x.r === r && x.c === c);
+
+/** Is (r, c) a place for a cell on this lattice? */
+export const validRC = (d: Pick<Diagram, "lattice">, r: number, c: number) => d.lattice === "square" || (((r + c) % 2) + 2) % 2 === 0;
+
+/** Drop cells that hold nothing and have no arrows; drop arrows whose cells went. */
+export function tidy(d: Diagram): Diagram {
+  const ids = new Set(d.cells.map((c) => c.id));
+  const arrows = d.arrows.filter((a) => ids.has(a.from) && ids.has(a.to));
+  const used = new Set(arrows.flatMap((a) => [a.from, a.to]));
+  const cells = d.cells.filter((c) => c.text.trim() !== "" || used.has(c.id));
+  if (cells.length === d.cells.length && arrows.length === d.arrows.length) return d;
+  return { ...d, cells, arrows };
+}
+
+/** Remove cells and arrows by id (arrows of removed cells go too). */
+export function removeIds(d: Diagram, ids: Set<string>): Diagram {
+  const cells = d.cells.filter((c) => !ids.has(c.id));
+  const left = new Set(cells.map((c) => c.id));
+  const arrows = d.arrows.filter((a) => !ids.has(a.id) && left.has(a.from) && left.has(a.to));
+  return tidy({ ...d, cells, arrows });
+}
+
+/** Move cells by (dr, dc). Cells landing on another cell are refused (null). */
+export function moveCells(d: Diagram, ids: Set<string>, dr: number, dc: number): Diagram | null {
+  if (!dr && !dc) return d;
+  if (d.lattice === "hex" && (((dr + dc) % 2) + 2) % 2 !== 0) return null;
+  const moved = d.cells.map((c) => (ids.has(c.id) ? { ...c, r: c.r + dr, c: c.c + dc } : c));
+  const seen = new Set<string>();
+  for (const c of moved) {
+    const k = c.r + "," + c.c;
+    if (seen.has(k)) return null;
+    seen.add(k);
+  }
+  return { ...d, cells: moved };
+}
+
+/** Switch lattice: square (r, c) <-> hexagonal (r, 2c + (r mod 2)). */
+export function setLattice(d: Diagram, lattice: Diagram["lattice"]): Diagram {
+  if (d.lattice === lattice) return d;
+  const odd = (r: number) => ((r % 2) + 2) % 2;
+  const cells = d.cells.map((c) => (lattice === "hex" ? { ...c, c: 2 * c.c + odd(c.r) } : { ...c, c: Math.floor((c.c - odd(c.r)) / 2) }));
+  return { ...d, lattice, cells };
+}
+
+/** A label's text as typed in the panel, for a target id. Targets: a cell
+ *  ("cell:<id>") or an arrow's label ("lab:<arrow id>:<slot>"). */
+export type EditTarget = { kind: "cell"; id: string } | { kind: "label"; id: string; slot: LabelSlot };
+
+export function parseTarget(t: string | null): EditTarget | null {
+  if (!t) return null;
+  if (t.startsWith("cell:")) return { kind: "cell", id: t.slice(5) };
+  const m = /^lab:(.+):(left|mid|right)$/.exec(t);
+  return m ? { kind: "label", id: m[1], slot: m[2] as LabelSlot } : null;
+}
+
+export function targetText(d: Diagram, t: EditTarget): string | null {
+  if (t.kind === "cell") return d.cells.find((c) => c.id === t.id)?.text ?? null;
+  const a = d.arrows.find((x) => x.id === t.id);
+  return a ? (a.labels[t.slot]?.text ?? "") : null;
+}
+
+export function withTargetText(d: Diagram, t: EditTarget, text: string): Diagram {
+  if (t.kind === "cell") return { ...d, cells: d.cells.map((c) => (c.id === t.id ? { ...c, text } : c)) };
+  return {
+    ...d,
+    arrows: d.arrows.map((a) => (a.id === t.id ? { ...a, labels: { ...a.labels, [t.slot]: { ...(a.labels[t.slot] ?? {}), text } } } : a)),
+  };
+}
+
+/** After an edit: empty labels go; empty cells without arrows go. */
+export function finishEdit(d: Diagram, t: EditTarget): Diagram {
+  if (t.kind === "label") {
+    return {
+      ...d,
+      arrows: d.arrows.map((a) => {
+        if (a.id !== t.id || (a.labels[t.slot]?.text ?? "").trim() !== "") return a;
+        const labels = { ...a.labels };
+        delete labels[t.slot];
+        return { ...a, labels };
+      }),
+    };
+  }
+  return tidy(d);
+}

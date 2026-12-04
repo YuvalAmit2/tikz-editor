@@ -1,0 +1,298 @@
+// Where cells and arrows go. Each column is as wide as its widest cell plus
+// half an empty cell (an empty column is one empty cell, colSep, wide), so
+// small content shrinks its column down to half a cell and big content grows
+// it; rows likewise. Column 0 / row 0 sit at the origin; rows go down.
+// Arrows are drawn as TikZ draws a "bend left" edge between two nodes.
+import type { Vec } from "../model/types";
+import type { DiagArrow, DiagCell, Diagram, LabelSlot } from "./model";
+
+export interface Size {
+  w: number;
+  h: number;
+}
+
+/** Sizes of compiled text (ink boxes, cm), or null while unknown. */
+export interface Measure {
+  cell(c: DiagCell): Size | null;
+  label(a: DiagArrow, slot: LabelSlot): Size | null;
+}
+
+/** Space between a cell's text and an arrow end (≈ tikz-cd's cell inner sep). */
+export const CELL_PAD = 0.12;
+/** One step of tikz-cd's "shift left" (0.56ex ≈ 2.5pt), in cm. */
+export const SHIFT_STEP = 0.088;
+/** Degrees of bend per step of "curve". */
+export const BEND_STEP = 15;
+/** Gap between an arrow and a label beside it, cm. */
+const LABEL_GAP = 0.08;
+
+const PLACEHOLDER: Size = { w: 0.35, h: 0.35 };
+
+export interface ArrowGeom {
+  /** The whole edge (cubic Bézier), before shortening. */
+  bez: [Vec, Vec, Vec, Vec];
+  /** The drawn part, as [t0, t1] on bez. */
+  t0: number;
+  t1: number;
+  /** Arc length of bez (cm). */
+  length: number;
+  labels: { slot: LabelSlot; c: Vec; angle: number; size: Size }[];
+}
+
+export class Layout {
+  readonly d: Diagram;
+  private m: Measure;
+  private colUnit = new Map<number, number>();
+  private rowUnit = new Map<number, number>();
+  private lo = 0;
+  private hi = 0;
+  private rlo = 0;
+  private rhi = 0;
+  private xs = new Map<number, number>();
+  private ys = new Map<number, number>();
+  private sizes = new Map<string, Size | null>();
+
+  constructor(d: Diagram, m: Measure) {
+    this.d = d;
+    this.m = m;
+    const hex = d.lattice === "hex";
+    const colMax = new Map<number, number>();
+    const rowMax = new Map<number, number>();
+    for (const c of d.cells) {
+      const s = c.text.trim() ? (m.cell(c) ?? PLACEHOLDER) : null;
+      this.sizes.set(c.id, s);
+      if (!s) continue;
+      colMax.set(c.c, Math.max(colMax.get(c.c) ?? 0, s.w));
+      rowMax.set(c.r, Math.max(rowMax.get(c.r) ?? 0, s.h));
+    }
+    for (const [c, w] of colMax) this.colUnit.set(c, hex ? (w + d.colSep / 2) / 2 : w + d.colSep / 2);
+    for (const [r, h] of rowMax) this.rowUnit.set(r, h + d.rowSep / 2);
+    const cs = d.cells.map((c) => c.c);
+    const rs = d.cells.map((c) => c.r);
+    this.lo = Math.min(0, ...cs);
+    this.hi = Math.max(0, ...cs);
+    this.rlo = Math.min(0, ...rs);
+    this.rhi = Math.max(0, ...rs);
+    this.xs.set(0, 0);
+    for (let c = 1; c <= this.hi; c++) this.xs.set(c, this.xs.get(c - 1)! + (this.cu(c - 1) + this.cu(c)) / 2);
+    for (let c = -1; c >= this.lo; c--) this.xs.set(c, this.xs.get(c + 1)! - (this.cu(c + 1) + this.cu(c)) / 2);
+    this.ys.set(0, 0);
+    for (let r = 1; r <= this.rhi; r++) this.ys.set(r, this.ys.get(r - 1)! - (this.ru(r - 1) + this.ru(r)) / 2);
+    for (let r = -1; r >= this.rlo; r--) this.ys.set(r, this.ys.get(r + 1)! + (this.ru(r + 1) + this.ru(r)) / 2);
+  }
+
+  /** Width given to column c (a half column on the hexagonal lattice). */
+  cu(c: number) {
+    return this.colUnit.get(c) ?? (this.d.lattice === "hex" ? this.d.colSep / 2 : this.d.colSep);
+  }
+  ru(r: number) {
+    return this.rowUnit.get(r) ?? this.d.rowSep;
+  }
+
+  /** Centre x of column c. */
+  x(c: number): number {
+    const v = this.xs.get(c);
+    if (v !== undefined) return v;
+    if (c > this.hi) return this.xs.get(this.hi)! + this.cu(this.hi) / 2 + (c - this.hi - 0.5) * this.cu(c);
+    return this.xs.get(this.lo)! - this.cu(this.lo) / 2 - (this.lo - c - 0.5) * this.cu(c);
+  }
+  /** Centre y of row r (rows go down). */
+  y(r: number): number {
+    const v = this.ys.get(r);
+    if (v !== undefined) return v;
+    if (r > this.rhi) return this.ys.get(this.rhi)! - this.ru(this.rhi) / 2 - (r - this.rhi - 0.5) * this.ru(r);
+    return this.ys.get(this.rlo)! + this.ru(this.rlo) / 2 + (this.rlo - r - 0.5) * this.ru(r);
+  }
+
+  centre(c: { r: number; c: number }): Vec {
+    return { x: this.x(c.c), y: this.y(c.r) };
+  }
+
+  /** The whole cell: a column wide (two half columns on the hexagonal lattice) and a row tall. */
+  cellRect(r: number, c: number): { minX: number; maxX: number; minY: number; maxY: number } {
+    const hex = this.d.lattice === "hex";
+    const w = hex ? this.cu(c) * 2 : this.cu(c);
+    const h = this.ru(r);
+    const p = { x: this.x(c), y: this.y(r) };
+    return { minX: p.x - w / 2, maxX: p.x + w / 2, minY: p.y - h / 2, maxY: p.y + h / 2 };
+  }
+
+  /** The size of a cell's text (null: empty). */
+  textSize(cell: DiagCell): Size | null {
+    return this.sizes.get(cell.id) ?? null;
+  }
+
+  /** The inner part of a cell, around its text: dragging from here makes an
+   *  arrow; the rest of the cell moves it. */
+  inner(r: number, c: number, cell?: DiagCell): { minX: number; maxX: number; minY: number; maxY: number } {
+    const R = this.cellRect(r, c);
+    const p = { x: (R.minX + R.maxX) / 2, y: (R.minY + R.maxY) / 2 };
+    const s = cell ? this.textSize(cell) : null;
+    const hw = Math.min((R.maxX - R.minX) * 0.4, Math.max((R.maxX - R.minX) * 0.27, (s?.w ?? 0) / 2 + 0.1));
+    const hh = Math.min((R.maxY - R.minY) * 0.4, Math.max((R.maxY - R.minY) * 0.27, (s?.h ?? 0) / 2 + 0.1));
+    return { minX: p.x - hw, maxX: p.x + hw, minY: p.y - hh, maxY: p.y + hh };
+  }
+
+  /** The (row, column) of the cell nearest to a point. */
+  rcAt(p: Vec): { r: number; c: number } {
+    let r = Math.round(-p.y / this.d.rowSep);
+    for (let k = 0; k < 4; k++) {
+      // Step towards the row whose band holds p.
+      if (p.y > this.y(r) + this.ru(r) / 2) r--;
+      else if (p.y < this.y(r) - this.ru(r) / 2) r++;
+      else break;
+    }
+    const step = this.d.lattice === "hex" ? this.d.colSep / 2 : this.d.colSep;
+    let c = Math.round(p.x / step);
+    for (let k = 0; k < 6; k++) {
+      if (p.x < this.x(c) - this.cu(c) / 2) c--;
+      else if (p.x > this.x(c) + this.cu(c) / 2) c++;
+      else break;
+    }
+    if (this.d.lattice === "hex" && ((r + c) % 2 + 2) % 2 !== 0) {
+      // The nearer of the two cells beside this half column.
+      c = Math.abs(p.x - this.x(c - 1)) < Math.abs(p.x - this.x(c + 1)) ? c - 1 : c + 1;
+    }
+    return { r, c };
+  }
+
+  /** Half sizes of the box an arrow stops at. */
+  private endBox(cell: DiagCell): Size {
+    const s = this.textSize(cell);
+    return { w: (s?.w ?? 0) / 2 + CELL_PAD, h: (s?.h ?? 0) / 2 + CELL_PAD };
+  }
+
+  arrow(a: DiagArrow): ArrowGeom | null {
+    const A = this.d.cells.find((c) => c.id === a.from);
+    const B = this.d.cells.find((c) => c.id === a.to);
+    if (!A || !B || A === B) return null;
+    const pa = this.centre(A);
+    const pb = this.centre(B);
+    const th = Math.atan2(pb.y - pa.y, pb.x - pa.x);
+    const n = { x: -Math.sin(th), y: Math.cos(th) };
+    const sh = -a.offset * SHIFT_STEP; // positive offset: to the right
+    const pa2 = { x: pa.x + n.x * sh, y: pa.y + n.y * sh };
+    const pb2 = { x: pb.x + n.x * sh, y: pb.y + n.y * sh };
+    const beta = (a.curve * BEND_STEP * Math.PI) / 180;
+    const u = { x: Math.cos(th + beta), y: Math.sin(th + beta) };
+    const v = { x: Math.cos(th + Math.PI - beta), y: Math.sin(th + Math.PI - beta) };
+    const p0 = exitPoint(pa, this.endBox(A), pa2, u);
+    const p3 = exitPoint(pb, this.endBox(B), pb2, v);
+    const L = Math.hypot(p3.x - p0.x, p3.y - p0.y) * 0.3915;
+    const bez: [Vec, Vec, Vec, Vec] = [p0, { x: p0.x + u.x * L, y: p0.y + u.y * L }, { x: p3.x + v.x * L, y: p3.y + v.y * L }, p3];
+    const length = bezLength(bez);
+    const t0 = tAtLength(bez, (a.shorten[0] / 100) * length);
+    const t1 = tAtLength(bez, (a.shorten[1] / 100) * length);
+    const t = a.pos / 100;
+    const P = bezPoint(bez, t);
+    const T = bezTangent(bez, t);
+    const tl = Math.hypot(T.x, T.y) || 1;
+    const tu = { x: T.x / tl, y: T.y / tl };
+    const nl = { x: -tu.y, y: tu.x };
+    let ang = (Math.atan2(tu.y, tu.x) * 180) / Math.PI;
+    if (ang > 90.001) ang -= 180;
+    if (ang <= -90) ang += 180;
+    const labels: ArrowGeom["labels"] = [];
+    for (const slot of ["left", "mid", "right"] as LabelSlot[]) {
+      const l = a.labels[slot];
+      if (!l || !l.text.trim()) continue;
+      const size = this.m.label(a, slot) ?? { w: 0.25, h: 0.25 };
+      if (slot === "mid") {
+        labels.push({ slot, c: P, angle: l.along ? ang : 0, size });
+        continue;
+      }
+      const side = slot === "left" ? 1 : -1;
+      const e = l.along ? size.h / 2 : Math.abs(nl.x) * (size.w / 2) + Math.abs(nl.y) * (size.h / 2);
+      const k = side * (e + LABEL_GAP);
+      labels.push({ slot, c: { x: P.x + nl.x * k, y: P.y + nl.y * k }, angle: l.along ? ang : 0, size });
+    }
+    return { bez, t0, t1, length, labels };
+  }
+
+  /** Box around everything (cells' text and arrows), or null when empty. */
+  box(): { minX: number; maxX: number; minY: number; maxY: number } | null {
+    let b: { minX: number; maxX: number; minY: number; maxY: number } | null = null;
+    const add = (x: number, y: number) => {
+      if (!b) b = { minX: x, maxX: x, minY: y, maxY: y };
+      else b = { minX: Math.min(b.minX, x), maxX: Math.max(b.maxX, x), minY: Math.min(b.minY, y), maxY: Math.max(b.maxY, y) };
+    };
+    for (const c of this.d.cells) {
+      const p = this.centre(c);
+      const s = this.textSize(c) ?? { w: 0, h: 0 };
+      add(p.x - s.w / 2, p.y - s.h / 2);
+      add(p.x + s.w / 2, p.y + s.h / 2);
+    }
+    for (const a of this.d.arrows) {
+      const g = this.arrow(a);
+      if (!g) continue;
+      for (let i = 0; i <= 8; i++) {
+        const q = bezPoint(g.bez, i / 8);
+        add(q.x, q.y);
+      }
+    }
+    return b;
+  }
+}
+
+/** From o (inside the box of half size s around c), along u, to the box's edge. */
+function exitPoint(c: Vec, s: Size, o: Vec, u: Vec): Vec {
+  let t = Infinity;
+  if (Math.abs(u.x) > 1e-9) t = Math.min(t, ((u.x > 0 ? c.x + s.w : c.x - s.w) - o.x) / u.x);
+  if (Math.abs(u.y) > 1e-9) t = Math.min(t, ((u.y > 0 ? c.y + s.h : c.y - s.h) - o.y) / u.y);
+  if (!isFinite(t) || t < 0) t = 0;
+  return { x: o.x + u.x * t, y: o.y + u.y * t };
+}
+
+export function bezPoint(b: [Vec, Vec, Vec, Vec], t: number): Vec {
+  const s = 1 - t;
+  const a = s * s * s, c = 3 * s * s * t, d = 3 * s * t * t, e = t * t * t;
+  return { x: a * b[0].x + c * b[1].x + d * b[2].x + e * b[3].x, y: a * b[0].y + c * b[1].y + d * b[2].y + e * b[3].y };
+}
+
+export function bezTangent(b: [Vec, Vec, Vec, Vec], t: number): Vec {
+  const s = 1 - t;
+  const f = (k: "x" | "y") => 3 * s * s * (b[1][k] - b[0][k]) + 6 * s * t * (b[2][k] - b[1][k]) + 3 * t * t * (b[3][k] - b[2][k]);
+  const T = { x: f("x"), y: f("y") };
+  if (Math.hypot(T.x, T.y) > 1e-9) return T;
+  return { x: b[3].x - b[0].x, y: b[3].y - b[0].y };
+}
+
+const N = 64;
+export function bezLength(b: [Vec, Vec, Vec, Vec]): number {
+  let l = 0;
+  let p = b[0];
+  for (let i = 1; i <= N; i++) {
+    const q = bezPoint(b, i / N);
+    l += Math.hypot(q.x - p.x, q.y - p.y);
+    p = q;
+  }
+  return l;
+}
+
+export function tAtLength(b: [Vec, Vec, Vec, Vec], target: number): number {
+  if (target <= 0) return 0;
+  let l = 0;
+  let p = b[0];
+  for (let i = 1; i <= N; i++) {
+    const q = bezPoint(b, i / N);
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (l + d >= target) return (i - 1 + (d > 0 ? (target - l) / d : 0)) / N;
+    l += d;
+    p = q;
+  }
+  return 1;
+}
+
+/** The part of a cubic between t0 and t1 (de Casteljau). */
+export function bezSlice(b: [Vec, Vec, Vec, Vec], t0: number, t1: number): [Vec, Vec, Vec, Vec] {
+  const split = (c: [Vec, Vec, Vec, Vec], t: number): [[Vec, Vec, Vec, Vec], [Vec, Vec, Vec, Vec]] => {
+    const l = (p: Vec, q: Vec) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+    const a = l(c[0], c[1]), bb = l(c[1], c[2]), cc = l(c[2], c[3]);
+    const d = l(a, bb), e = l(bb, cc);
+    const f = l(d, e);
+    return [[c[0], a, d, f], [f, e, cc, c[3]]];
+  };
+  let right = t0 > 0 ? split(b, t0)[1] : b;
+  if (t1 < 1) right = split(right, (t1 - t0) / (1 - t0 || 1))[0];
+  return right;
+}

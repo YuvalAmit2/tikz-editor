@@ -13,6 +13,10 @@
 %   \tikzfig[place=h, caption=...]{name}   where the float goes (default htbp)
 %   \tikzfig[inline]{name}            don't centre
 %
+% Diagrams (.diag files, tikz-cd) go in the same way: \tikzfig{name} inputs
+% graphics/name.diag when there is no graphics/name.tikz. width/height/scale
+% change the gaps between cells; the text keeps its size.
+%
 % On a line of its own, the figure is centred. In running text (or with
 % "inline") it sits in the line like a letter.
 %
@@ -27,8 +31,9 @@
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{tikzfig}[2026/11/14 TikZ Editor figures]
 \RequirePackage{tikz}
-% Text written along curves; hatched fills.
-\usetikzlibrary{decorations.text,patterns,patterns.meta}
+\RequirePackage{tikz-cd}
+% Text written along curves; hatched fills; hooks; squiggly diagram arrows.
+\usetikzlibrary{decorations.text,patterns,patterns.meta,arrows.meta,decorations.pathmorphing}
 
 \newcommand\tikzfigdir{graphics/}
 \newlength\tikzfigskip
@@ -100,7 +105,11 @@
   \begingroup
   % No end-of-line spaces from the .tikz file around the picture
   \endlinechar=-1\relax
-  \input{\tikzfig@dir\tikzfig@name.tikz}%
+  \IfFileExists{\tikzfig@dir\tikzfig@name.tikz}%
+    {\input{\tikzfig@dir\tikzfig@name.tikz}}%
+    {\IfFileExists{\tikzfig@dir\tikzfig@name.diag}%
+      {\input{\tikzfig@dir\tikzfig@name.diag}}%
+      {\input{\tikzfig@dir\tikzfig@name.tikz}}}%
   \endgroup
 }
 \def\tikzfig@float{%
@@ -113,7 +122,9 @@
 
 % #1, #2: natural width and height of the drawing in cm (written by the editor).
 \newdimen\tikzfig@dim
-\newenvironment{tikzfigure}[2]{%
+\newdimen\tikzfigunit
+\tikzfigunit=1cm
+\newcommand\tikzfig@computescale[2]{%
   \def\tikzfig@s{\tikzfig@scale}%
   \ifx\tikzfig@width\@empty\else
     \ifdim#1pt>0.001pt
@@ -132,9 +143,17 @@
       \fi
     \fi
   \fi
+}
+\newenvironment{tikzfigure}[2]{%
+  \tikzfig@computescale{#1}{#2}%
   \begin{tikzpicture}[x=\tikzfig@s cm,y=\tikzfig@s cm]%
 }{%
   \end{tikzpicture}%
 }
+% A diagram: the gaps between its cells are in \tikzfigunit.
+\newenvironment{tikzfigdiagram}[2]{%
+  \tikzfig@computescale{#1}{#2}%
+  \tikzfigunit=\tikzfig@s cm\relax
+}{}
 
 \endinput
