@@ -4,7 +4,7 @@
 // A whole number of waves fits the line, so both ends stay where they are.
 import { sampleCurve } from "./curve";
 import { ellipsePoint, ptToCm } from "./geometry";
-import type { Obj, PathObj, Vec } from "./types";
+import { endKind, type Obj, type PathObj, type Vec } from "./types";
 
 export type Wave = "snake" | "zigzag" | "coil" | "brace";
 
@@ -63,8 +63,8 @@ export function waved(o: Obj): PathObj | null {
   const A = ptToCm(AMP) * grow;
   // An arrowhead needs a short straight end to point along the line.
   const tail = ptToCm(3) * grow;
-  const t0 = !base.closed && o.style.arrowStart ? tail : 0;
-  const t1 = !base.closed && o.style.arrowEnd ? tail : 0;
+  const t0 = !base.closed && endKind(o.style, "start") ? tail : 0;
+  const t1 = !base.closed && endKind(o.style, "end") ? tail : 0;
   const span = total - t0 - t1;
   if (span < 1e-9) return null;
   const n = Math.max(1, Math.round(span / (ptToCm(LEN) * grow)));

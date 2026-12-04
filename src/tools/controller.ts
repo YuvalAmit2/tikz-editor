@@ -361,7 +361,7 @@ function buildShape(tool: ToolName, a: Vec, b: Vec, shift: boolean): Obj | null 
   switch (tool) {
     case "line":
       // The Line tool's menu: a curly brace is a line drawn as a brace.
-      if (store.get().lineKind === "brace") return { id, type: "path", style: { ...style, fill: null, wave: "brace", arrowStart: false, arrowEnd: false, mid: undefined }, pts: [a, b], closed: false };
+      if (store.get().lineKind === "brace") return { id, type: "path", style: { ...style, fill: null, wave: "brace", arrowStart: false, arrowEnd: false, startTip: undefined, endTip: undefined, midTip: undefined, mid: undefined }, pts: [a, b], closed: false };
       return { id, type: "path", style: { ...style, fill: null }, pts: [a, b], closed: false };
     case "rect": {
       let w = b.x - a.x;
@@ -844,7 +844,7 @@ export function onPointerMove(e: PEvent) {
     }
     case "sketch": {
       drag.pts.push(e.world);
-      store.set({ preview: [{ id: "__draft", type: "path", style: { ...s.style, fill: null, arrowStart: false, arrowEnd: false, mid: undefined, wave: undefined, dash: "solid" }, pts: drag.pts.slice(), closed: false }] });
+      store.set({ preview: [{ id: "__draft", type: "path", style: { ...s.style, fill: null, arrowStart: false, arrowEnd: false, startTip: undefined, endTip: undefined, midTip: undefined, mid: undefined, wave: undefined, dash: "solid" }, pts: drag.pts.slice(), closed: false }] });
       return;
     }
     case "handle": {

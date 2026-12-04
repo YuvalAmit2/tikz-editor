@@ -9,7 +9,7 @@ import { labelBody, labelNodeOpts } from "../labels/mode";
 import { sceneGeomBox, transformObj, translation } from "../model/geometry";
 import { curveSegments } from "../model/curve";
 import { strokeRuns } from "../model/height";
-import type { Obj, Pattern, Scene, Style } from "../model/types";
+import { endKind, type Obj, type Pattern, type Scene, type Style } from "../model/types";
 import { patternLook } from "../model/xcolor";
 import { marksTikz } from "../model/marks";
 import { waved } from "../model/wave";
@@ -35,10 +35,15 @@ function styleOpts(s: Style, opts: { arrows: boolean }): string[] {
   if (s.stroke) {
     if (Math.abs(s.width - 0.4) > 1e-9) o.push(`line width=${fmt(s.width)}pt`);
     if (s.dash !== "solid") o.push(s.dash);
-    if (opts.arrows && (s.arrowStart || s.arrowEnd)) o.push(`${s.arrowStart ? "<" : ""}-${s.arrowEnd ? ">" : ""}`);
+    const a = endKind(s, "start");
+    const b = endKind(s, "end");
+    if (opts.arrows && (a || b)) o.push(`${a ? TIP_TEX[a].start : ""}-${b ? TIP_TEX[b].end : ""}`);
   }
   return o.filter(Boolean);
 }
+
+/** TikZ's arrow tips: at the start of a line and at its end. */
+const TIP_TEX = { arrow: { start: "<", end: ">" }, bar: { start: "|", end: "|" }, dot: { start: "*", end: "*" } };
 
 /** A hatched fill. At full strength, TikZ's named pattern; lighter tints
  *  space the hatching out (patterns.meta). */
@@ -69,7 +74,7 @@ function partedToTikz(o: Obj, others: Obj[]): string | null {
     if (fillOnly) lines.push(fillOnly);
   }
   for (const r of sr.runs) {
-    const st = { ...r.style, fill: null, arrowStart: r.first && sr.arrowStart, arrowEnd: r.last && sr.arrowEnd };
+    const st = { ...r.style, fill: null, arrowStart: r.first && sr.arrowStart, arrowEnd: r.last && sr.arrowEnd, startTip: r.first ? sr.startTip : undefined, endTip: r.last ? sr.endTip : undefined };
     const opts = styleOpts(st, { arrows: true });
     if (!opts.length || !r.pieces.length) continue;
     let body = coord(r.pieces[0].a);

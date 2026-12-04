@@ -22,11 +22,26 @@ export interface Style {
   /** Arrowheads in the middle of each straight edge (or halfway along a
    *  curve or ellipse): 1 or 2 of them, negative pointing backwards. */
   mid?: number;
+  /** Instead of arrowheads, a bar | or a dot • at the start, in the middle
+   *  (as many as `mid` says) or at the end of the line (arrowStart/arrowEnd
+   *  are the plain arrowheads; only one kind at a time). */
+  startTip?: Tip;
+  midTip?: Tip;
+  endTip?: Tip;
   /** Drawn as a wave, zigzag or coil along the line, or as a curly brace
    *  (see model/wave.ts). */
   wave?: "snake" | "zigzag" | "coil" | "brace";
   /** A see-through fill (TikZ fill opacity), 0–1. */
   opacity?: number;
+}
+
+/** What goes at the start, middle or end of a line besides an arrowhead. */
+export type Tip = "bar" | "dot";
+export type TipKind = "arrow" | Tip;
+
+/** What's at the start / end of the line: an arrowhead, a bar, a dot, or nothing. */
+export function endKind(st: Pick<Style, "arrowStart" | "arrowEnd" | "startTip" | "endTip">, side: "start" | "end"): TipKind | null {
+  return side === "start" ? (st.arrowStart ? "arrow" : (st.startTip ?? null)) : st.arrowEnd ? "arrow" : (st.endTip ?? null);
 }
 
 export type Pattern = "north east lines" | "north west lines" | "horizontal lines" | "vertical lines" | "crosshatch" | "dots";

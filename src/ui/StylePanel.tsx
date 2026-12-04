@@ -5,7 +5,7 @@ import { geomBox } from "../model/geometry";
 import { toChain } from "../model/trim";
 import { saveSelectionToLibrary } from "../library";
 import { useState } from "react";
-import { FONT_SIZES, LINE_WIDTHS, PATTERNS, type Anchor, type Dash, type Obj, type Pattern, type Style } from "../model/types";
+import { FONT_SIZES, LINE_WIDTHS, PATTERNS, endKind, type Anchor, type Dash, type Obj, type Pattern, type Style, type TipKind } from "../model/types";
 import { WAVES } from "../model/wave";
 import { withSides } from "../model/ticks";
 import { componentAt, componentPieces, components, componentStyles, piecesSvgD } from "../model/parts";
@@ -279,31 +279,33 @@ export function StylePanel() {
       {hasLine && !onlyLabels && !onlyPoints && (!pieceMode || objs[0].type === "path") && (
         <section>
           <h4>Arrows</h4>
-          {hasOpen && !pieceMode && (
-            <Seg
-              value={`${st.arrowStart ? "<" : ""}-${st.arrowEnd ? ">" : ""}`}
-              onPick={(v) => applyStyle({ arrowStart: v.startsWith("<"), arrowEnd: v.endsWith(">") })}
-              testid="ends"
-              options={[
-                { v: "-", label: <ArrowIcon />, title: "No arrowheads" },
-                { v: "->", label: <ArrowIcon end />, title: "At the end" },
-                { v: "<-", label: <ArrowIcon start />, title: "At the start" },
-                { v: "<->", label: <ArrowIcon start end />, title: "At both ends" },
-              ]}
-            />
-          )}
+          {hasOpen && !pieceMode && <EndsRow side="start" st={st} />}
           <Seg
-            value={st.mid ?? 0}
-            onPick={(mid) => applyStyle({ mid: mid || undefined })}
+            value={st.midTip ? undefined : (st.mid ?? 0)}
+            onPick={(mid) => applyStyle({ mid: mid || undefined, midTip: undefined })}
             options={[
-              { v: 0, label: <ArrowIcon />, title: "None in the middle" },
-              { v: 1, label: <ArrowIcon mid={1} />, title: "One in the middle (of each straight edge)" },
+              { v: 0, label: <ArrowIcon />, title: "Nothing in the middle" },
+              { v: 1, label: <ArrowIcon mid={1} />, title: "One arrow in the middle (of each straight edge)" },
               { v: 2, label: <ArrowIcon mid={2} />, title: "Two in the middle" },
               { v: -1, label: <ArrowIcon mid={-1} />, title: "One in the middle, pointing back" },
               { v: -2, label: <ArrowIcon mid={-2} />, title: "Two in the middle, pointing back" },
             ]}
             testid="mid"
           />
+          {!pieceMode && (
+            <Seg
+              value={st.midTip ? `${st.midTip}${Math.abs(st.mid ?? 1)}` : undefined}
+              onPick={(v) => applyStyle({ midTip: v.startsWith("bar") ? "bar" : "dot", mid: Number(v.slice(-1)) })}
+              options={[
+                { v: "bar1", label: <ArrowIcon mid={1} kind="bar" />, title: "A bar in the middle" },
+                { v: "bar2", label: <ArrowIcon mid={2} kind="bar" />, title: "Two bars in the middle" },
+                { v: "dot1", label: <ArrowIcon mid={1} kind="dot" />, title: "A dot in the middle" },
+                { v: "dot2", label: <ArrowIcon mid={2} kind="dot" />, title: "Two dots in the middle" },
+              ]}
+              testid="midtip"
+            />
+          )}
+          {hasOpen && !pieceMode && <EndsRow side="end" st={st} />}
         </section>
       )}
 
@@ -595,18 +597,49 @@ function PatternIcon({ p }: { p: Pattern | null }) {
 
 /** A short line with arrowheads at its ends or in its middle (n heads,
  *  negative pointing back). */
-function ArrowIcon({ start, end, mid }: { start?: boolean; end?: boolean; mid?: number }) {
-  const head = (x: number, dir: 1 | -1, key: string | number) => <path key={key} d={`M${x - 3.5 * dir} 2L${x} 5L${x - 3.5 * dir} 8`} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />;
+function ArrowIcon({ start, end, mid, kind = "arrow" }: { start?: boolean; end?: boolean; mid?: number; kind?: TipKind }) {
+  const head = (x: number, dir: 1 | -1, key: string | number) =>
+    kind === "bar" ? (
+      <path key={key} d={`M${x} 1.5V8.5`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    ) : kind === "dot" ? (
+      <circle key={key} cx={x - 0.5 * dir} cy="5" r="1.9" fill="currentColor" />
+    ) : (
+      <path key={key} d={`M${x - 3.5 * dir} 2L${x} 5L${x - 3.5 * dir} 8`} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    );
   const n = Math.abs(mid ?? 0);
   const dir = (mid ?? 0) < 0 ? -1 : 1;
   const heads = Array.from({ length: n }, (_, k) => head(15 + dir * 2 + (k - (n - 1) / 2) * 4 * dir, dir as 1 | -1, k));
   return (
     <svg width="28" height="10" viewBox="0 0 30 10">
       <line x1={start ? 3 : 2} x2={end ? 27 : 28} y1="5" y2="5" stroke="currentColor" strokeWidth="1.3" />
-      {end && head(28, 1, "e")}
-      {start && head(2, -1, "s")}
+      {end && head(kind === "bar" ? 27 : 28, 1, "e")}
+      {start && head(kind === "bar" ? 3 : 2, -1, "s")}
       {heads}
     </svg>
+  );
+}
+
+/** What goes at one end of the line: nothing, an arrowhead, a bar or a dot. */
+function EndsRow({ side, st }: { side: "start" | "end"; st: Style }) {
+  const cur = endKind(st, side) ?? "none";
+  const pick = (v: TipKind | "none") => {
+    const tip = v === "bar" || v === "dot" ? v : undefined;
+    applyStyle(side === "start" ? { arrowStart: v === "arrow", startTip: tip } : { arrowEnd: v === "arrow", endTip: tip });
+  };
+  const icon = (k: TipKind | "none") => <ArrowIcon start={side === "start" && k !== "none"} end={side === "end" && k !== "none"} kind={k === "none" ? "arrow" : k} />;
+  const where = side === "start" ? "start" : "end";
+  return (
+    <Seg<TipKind | "none">
+      value={cur}
+      onPick={pick}
+      testid={side}
+      options={[
+        { v: "none", label: icon("none"), title: `Nothing at the ${where}` },
+        { v: "arrow", label: icon("arrow"), title: `An arrow at the ${where}` },
+        { v: "bar", label: icon("bar"), title: `A bar at the ${where}` },
+        { v: "dot", label: icon("dot"), title: `A dot at the ${where}` },
+      ]}
+    />
   );
 }
 

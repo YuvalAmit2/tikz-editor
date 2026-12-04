@@ -2,10 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { zoomAt, zoomToFit } from "../actions";
 import { getLabel, labelBox, labelImage, labelNodeBox, labelStore } from "../labels/render";
 import { geomBox, ptToCm, sub, len, unionBox, type Box } from "../model/geometry";
-import type { CurveObj, Obj, Style, Vec } from "../model/types";
+import { endKind, type CurveObj, type Obj, type Style, type TipKind, type Vec } from "../model/types";
 import { tickEnds } from "../model/ticks";
 import { patternLook, xcolorCss } from "../model/xcolor";
-import { styledMarks } from "../model/marks";
+import { markStep, styledMarks } from "../model/marks";
 import { strokeRuns } from "../model/height";
 import { waved } from "../model/wave";
 import { curvePathD, curveSegments } from "../model/curve";
@@ -213,6 +213,19 @@ function PatternDefs({ objects }: { objects: Obj[] }) {
 }
 
 /** A TikZ-like "to" arrow tip at `tip`, pointing along `dir`. */
+/** An arrowhead, a bar or a dot at the end of a line (or in the middle). */
+function EndTip({ kind, tip, from, st, z }: { kind: TipKind; tip: Vec; from: Vec; st: Style; z: number }) {
+  if (kind === "arrow") return <ArrowTip tip={tip} from={from} st={st} z={z} />;
+  const lw = ptToCm(st.width);
+  const col = xcolorCss(st.stroke);
+  if (kind === "dot") return <circle cx={tip.x} cy={tip.y} r={ptToCm(1.3) + 0.9 * lw} fill={col} />;
+  const d = sub(tip, from);
+  const l = len(d) || 1;
+  const h = ptToCm(2.3) + 1.5 * lw;
+  const n = { x: (-d.y / l) * h, y: (d.x / l) * h };
+  return <line x1={tip.x - n.x} y1={tip.y - n.y} x2={tip.x + n.x} y2={tip.y + n.y} stroke={col} strokeWidth={Math.max(lw, 0.75 / z)} strokeLinecap="round" />;
+}
+
 function ArrowTip({ tip, from, st, z }: { tip: Vec; from: Vec; st: Style; z: number }) {
   const d = sub(tip, from);
   const l = len(d);
@@ -249,10 +262,10 @@ function MidMarks({ o, st, z }: { o: Obj; st: Style; z: number }) {
       {marks.flatMap((m, i) => {
         // Each mark in its own side's colour and thickness.
         const ms = { ...st, stroke: m.stroke, width: m.width };
-        const step = ptToCm(2.2) + 3.5 * ptToCm(m.width);
+        const step = markStep(m.width);
         return Array.from({ length: m.heads }, (_, k) => {
-          const tip = { x: m.p.x - m.dir.x * step * 0.8 * k, y: m.p.y - m.dir.y * step * 0.8 * k };
-          return <ArrowTip key={i + "-" + k} tip={tip} from={{ x: tip.x - m.dir.x, y: tip.y - m.dir.y }} st={ms} z={z} />;
+          const tip = { x: m.p.x - m.dir.x * step * k, y: m.p.y - m.dir.y * step * k };
+          return <EndTip key={i + "-" + k} kind={m.kind} tip={tip} from={{ x: tip.x - m.dir.x, y: tip.y - m.dir.y }} st={ms} z={z} />;
         });
       })}
     </>
@@ -333,8 +346,8 @@ function PartedView({ o, z }: { o: Obj; z: number }) {
       {runs.map((r, i) => (
         <path key={i} d={piecesSvgD(r.pieces)} {...strokeProps(r.style, z)} fill="none" data-run="1" />
       ))}
-      {sr.arrowEnd && pn && lastRun!.style.stroke && <ArrowTip tip={pn.b} from={dirFrom(pn, true)} st={lastRun!.style} z={z} />}
-      {sr.arrowStart && p0 && firstRun!.style.stroke && <ArrowTip tip={p0.a} from={dirFrom(p0, false)} st={firstRun!.style} z={z} />}
+      {endKind(sr, "end") && pn && lastRun!.style.stroke && <EndTip kind={endKind(sr, "end")!} tip={pn.b} from={dirFrom(pn, true)} st={lastRun!.style} z={z} />}
+      {endKind(sr, "start") && p0 && firstRun!.style.stroke && <EndTip kind={endKind(sr, "start")!} tip={p0.a} from={dirFrom(p0, false)} st={firstRun!.style} z={z} />}
       <MidMarks o={o} st={{ ...o.style, dash: "solid" }} z={z} />
     </g>
   );
@@ -366,8 +379,8 @@ function PlainObjView({ o, z }: { o: Obj; z: number }) {
       return (
         <g data-id={o.id}>
           <path d={d} {...strokeProps(o.style, z)} fillRule={o.holes?.length ? "evenodd" : undefined} />
-          {!o.closed && o.style.stroke && o.style.arrowEnd && n >= 2 && <ArrowTip tip={o.pts[n - 1]} from={o.pts[n - 2]} st={o.style} z={z} />}
-          {!o.closed && o.style.stroke && o.style.arrowStart && n >= 2 && <ArrowTip tip={o.pts[0]} from={o.pts[1]} st={o.style} z={z} />}
+          {!o.closed && o.style.stroke && endKind(o.style, "end") && n >= 2 && <EndTip kind={endKind(o.style, "end")!} tip={o.pts[n - 1]} from={o.pts[n - 2]} st={o.style} z={z} />}
+          {!o.closed && o.style.stroke && endKind(o.style, "start") && n >= 2 && <EndTip kind={endKind(o.style, "start")!} tip={o.pts[0]} from={o.pts[1]} st={o.style} z={z} />}
           <MidMarks o={o} st={o.style} z={z} />
         </g>
       );
@@ -386,8 +399,8 @@ function PlainObjView({ o, z }: { o: Obj; z: number }) {
       return (
         <g data-id={o.id}>
           <path d={curvePathD(o) + holesD(o)} {...strokeProps(o.style, z)} fillRule={o.holes?.length ? "evenodd" : undefined} />
-          {!closed && last && o.style.stroke && o.style.arrowEnd && <ArrowTip tip={last.b} from={tipFrom(last, true)} st={o.style} z={z} />}
-          {!closed && first && o.style.stroke && o.style.arrowStart && <ArrowTip tip={first.a} from={tipFrom(first, false)} st={o.style} z={z} />}
+          {!closed && last && o.style.stroke && endKind(o.style, "end") && <EndTip kind={endKind(o.style, "end")!} tip={last.b} from={tipFrom(last, true)} st={o.style} z={z} />}
+          {!closed && first && o.style.stroke && endKind(o.style, "start") && <EndTip kind={endKind(o.style, "start")!} tip={first.a} from={tipFrom(first, false)} st={o.style} z={z} />}
           <MidMarks o={o} st={o.style} z={z} />
         </g>
       );

@@ -19,7 +19,7 @@ export function regularPolygonAt(n: number, c: { x: number; y: number }, r = 1):
     const a = ((-90 + 180 / n + (360 * k) / n) * Math.PI) / 180;
     return { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) };
   });
-  return { id: newId(), type: "path", style: { ...s.style, arrowStart: false, arrowEnd: false }, pts, closed: true };
+  return { id: newId(), type: "path", style: { ...s.style, arrowStart: false, arrowEnd: false, startTip: undefined, endTip: undefined, midTip: undefined, mid: undefined }, pts, closed: true };
 }
 
 export async function insertRegularPolygon() {
@@ -122,7 +122,7 @@ export function blendBetween(a: Obj, b: Obj, n: number): Obj[] {
   const closed = (o: Obj) => (o.type === "path" || o.type === "curve" ? o.closed : o.type === "ellipse");
   for (let i = 1; i <= n; i++) {
     const t = i / (n + 1);
-    const style = { ...a.style, mid: undefined };
+    const style = { ...a.style, mid: undefined, midTip: undefined };
     if (a.type === "path" && b.type === "path" && a.pts.length === b.pts.length && a.closed === b.closed) {
       out.push({ id: newId(), type: "path", style, pts: a.pts.map((p, j) => lerp(p, b.pts[j], t)), closed: a.closed });
     } else if (a.type === "curve" && b.type === "curve" && a.nodes.length === b.nodes.length && a.closed === b.closed) {

@@ -3,8 +3,8 @@
 // Used for identification diagrams (a torus as a square with marked edges),
 // contours, and the like.
 import { sampleCurve } from "./curve";
-import { ellipsePoint } from "./geometry";
-import type { Obj, Vec } from "./types";
+import { ellipsePoint, ptToCm } from "./geometry";
+import type { Obj, TipKind, Vec } from "./types";
 import { componentAt, components, componentStyles } from "./parts";
 
 export interface Mark {
@@ -77,6 +77,8 @@ export function marksOf(o: Obj): Mark[] {
 export interface StyledMark extends Mark {
   /** Arrowheads (1 or 2; the sign is already in dir). */
   heads: number;
+  /** An arrowhead, or a bar or dot instead. */
+  kind: TipKind;
   stroke: string;
   width: number;
 }
@@ -88,7 +90,7 @@ export function styledMarks(o: Obj): StyledMark[] {
   const make = (mark: Mark, mid: number, stroke: string | null, width: number): StyledMark[] => {
     if (!mid || !stroke) return [];
     const s = Math.sign(mid);
-    return [{ p: mark.p, dir: { x: mark.dir.x * s, y: mark.dir.y * s }, heads: Math.min(2, Math.abs(mid)), stroke, width }];
+    return [{ p: mark.p, dir: { x: mark.dir.x * s, y: mark.dir.y * s }, heads: Math.min(2, Math.abs(mid)), kind: st.midTip ?? "arrow", stroke, width }];
   };
   if (o.type === "path" && o.parts?.length) {
     const { chain, comps } = components(o, []);
@@ -112,16 +114,28 @@ export function styledMarks(o: Obj): StyledMark[] {
   return midMarks(o).flatMap(({ mark }) => make(mark, st.mid ?? 0, st.stroke, st.width));
 }
 
+/** Distance (cm) between two marks in the middle of a line. */
+export const markStep = (widthPt: number) => ptToCm((2.2 + 3.5 * widthPt) * 0.8);
+
 /** The arrows in the middle as TikZ: each a short stroke along the line
  *  ending in an arrowhead at the mark (no decorations library: those fail
  *  on small curved paths when a figure is scaled down). */
 export function marksTikz(o: Obj, fmt: (n: number) => string): string | null {
   const c = (p: Vec) => `(${fmt(p.x)},${fmt(p.y)})`;
-  const lines = styledMarks(o).map(({ p, dir, heads, stroke, width }) => {
+  const lines = styledMarks(o).flatMap(({ p, dir, heads, kind, stroke, width }) => {
     const opts = [stroke === "black" ? "draw" : `draw=${stroke}`];
     if (Math.abs(width - 0.4) > 1e-9) opts.push(`line width=${fmt(width)}pt`);
-    opts.push(heads >= 2 ? "->>" : "->");
-    return `\\path[${opts.join(",")}] ${c({ x: p.x - dir.x * 0.05, y: p.y - dir.y * 0.05 })} -- ${c(p)};`;
+    if (kind === "arrow") {
+      opts.push(heads >= 2 ? "->>" : "->");
+      return [`\\path[${opts.join(",")}] ${c({ x: p.x - dir.x * 0.05, y: p.y - dir.y * 0.05 })} -- ${c(p)};`];
+    }
+    // Bars and dots: one at the mark, a second one behind it for "two".
+    opts.push(kind === "bar" ? "-|" : "-*");
+    const step = markStep(width);
+    return Array.from({ length: heads }, (_, k) => {
+      const q = { x: p.x - dir.x * step * k, y: p.y - dir.y * step * k };
+      return `\\path[${opts.join(",")}] ${c({ x: q.x - dir.x * 0.05, y: q.y - dir.y * 0.05 })} -- ${c(q)};`;
+    });
   });
   return lines.length ? lines.join("\n") : null;
 }

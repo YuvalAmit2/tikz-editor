@@ -7,7 +7,7 @@ import { chainPoint, crossings, cutters, subChain, toChain, type Chain, type Pie
 import { styledRuns, type Run } from "./parts";
 import { waved } from "./wave";
 import { closestOnSegment, dist, ptToCm } from "./geometry";
-import type { Obj, Vec } from "./types";
+import type { Obj, Style, Vec } from "./types";
 
 const LINE = new Set(["path", "curve", "ellipse"]);
 
@@ -45,6 +45,8 @@ export interface Stroke {
   fill: Obj | null;
   arrowStart: boolean;
   arrowEnd: boolean;
+  startTip?: Style["startTip"];
+  endTip?: Style["endTip"];
 }
 
 /** The object's line as stretches with their own look: pieces styled on
@@ -70,7 +72,7 @@ export function strokeRuns(o: Obj, objects: Obj[]): Stroke | null {
     runs = runs.flatMap((r) => withGaps(r, closed && runs.length === 1, cut));
   }
   const fill = o.style.fill ? ({ ...line, parts: undefined, style: { ...line.style, stroke: null, mid: undefined } } as Obj) : null;
-  return { runs, fill, arrowStart: line.style.arrowStart, arrowEnd: line.style.arrowEnd };
+  return { runs, fill, arrowStart: line.style.arrowStart, arrowEnd: line.style.arrowEnd, startTip: line.style.startTip, endTip: line.style.endTip };
 }
 
 /** Lengths along a chain, sampled (to go between parameter and length). */
