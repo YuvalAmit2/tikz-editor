@@ -101,7 +101,14 @@ Status (2026-11-15): all planned features are built: shapes, curves with auto-sm
 - Golden check: a figure drawn in the UI, saved, and compiled with `\tikzfig` matches the canvas.
 - Manual feel/usability testing on macOS.
 
+## Diagrams (.diag)
+
+- A diagram is a scene with a `diagram` (cells at row/column, arrows between cells) instead of objects; tabs, undo and saving work as for figures. The shell is the same (toolbar, style panel, library, text panel); only the canvas, the right panel and the keys change. Code: `src/diagram/`.
+- Our own implementation, based on how quiver works (credited in the README). Output is standard tikz-cd only: tips with tikz-cd's own keys (`hook`, `maps to`, `two heads`, `mapsfrom`, …; the rare combinations with `\pgfsetarrows`), `bend left/right`, `shift left/right`, `shorten <=/>=` (in pt, from the arrow's length), labels `"f"`, `"f"{swap}`, `"f"{description}`, `sloped`, `pos`. No quiver.sty.
+- Layout: column width = widest text + Col sep/2 (an empty column: Col sep); rows likewise; column 0 and row 0 sit at the origin. The file places cells exactly: `column sep=0pt, row sep=0pt` and `&[x\tikzfigunit,between origins]`, `\\[y\tikzfigunit,between origins]`, so \tikzfig's width/height/scale scale the gaps (not the text). The hexagonal lattice is a grid of half columns with r + c even.
+- A `.diag` file: a JSON comment line (to reopen it) and `\begin{tikzfigdiagram}{w}{h} \begin{tikzcd}…\end{tikzcd} \end{tikzfigdiagram}`.
+
 ## Out of scope
 
-- Commutative diagrams (quiver already handles these).
+- Arrows between arrows (quiver's 2-cells), loops, and importing tikz-cd.
 - Importing arbitrary hand-written TikZ.

@@ -2,7 +2,17 @@
 
 A fast figure editor for LaTeX that writes TikZ, made for live-TeXing lecture notes. Labels are compiled with your own preamble, so macros and fonts match your document.
 
-Shapes, smooth curves, a sketch tool that cleans up rough strokes, snapping, styles and presets, labels with your preamble and VS Code snippets, a figure library, and a VS Code command to draw a figure for the current line. See [docs/design.md](docs/design.md) for the design.
+Shapes, smooth curves, a sketch tool that cleans up rough strokes, snapping, styles and presets, labels with your preamble and VS Code snippets, a figure library, and a VS Code command to draw a figure for the current line. It also draws commutative diagrams (`.diag` files, written as tikz-cd). See [docs/design.md](docs/design.md) for the design.
+
+## Acknowledgements
+
+This editor stands on other people's work and ideas. Huge thanks to:
+
+- **[quiver](https://q.uiver.app)** by [Nathanael Arkor (varkor)](https://github.com/varkor/quiver) and its contributors. Much of the diagram editor is based on quiver: cells that size themselves, dragging between cells to make arrows, the start | line | end arrow menu, and the position, offset, curve and length controls. (Our code is our own; quiver is MIT-licensed.)
+- **[Gilles Castel](https://castel.dev)**, whose setup for taking lecture notes in LaTeX, and for drawing their figures quickly ([inkscape-figures](https://github.com/gillescastel/inkscape-figures)), is where this whole workflow started.
+- The people behind **inkfig**, the Inkscape figure workflow (`\incfig`, a key to draw the figure for the current line) this editor replaces — including Gilles Castel's [inkscape-figures](https://github.com/gillescastel/inkscape-figures) and Pingbang Hu's VS Code version, [VSCode-LaTeX-Inkscape](https://github.com/sleepymalc/VSCode-LaTeX-Inkscape).
+- **[TikZ Editor](https://tikz.dev/editor/)** by [Dominik Peters](https://tikz.dev), who also keeps the TikZ & PGF manual online at tikz.dev.
+- **[Mathcha](https://www.mathcha.io/)** and the team behind it, for showing how pleasant drawing mathematics can be.
 
 ## Requirements
 
@@ -27,6 +37,16 @@ Open a figure directly: `bin/tikz-editor path/to/graphics/name.tikz` (it builds 
 ### From VS Code
 
 With the yalatex extension, type a figure name on its own line in a `.tex` file and press **Ctrl+⌘F**: the line becomes `\tikzfig{name}` and the editor opens `graphics/name.tikz`. **⌘Enter** saves and takes you back.
+
+## Diagrams
+
+**Diagram** (toolbar) starts a commutative diagram: a grid of cells (or a hexagonal lattice) instead of a drawing, saved as a `.diag` file and inserted with `\tikzfig{name}` like a figure (tikzfig.sty reads `graphics/name.diag` when there's no `graphics/name.tikz`). **Copy** gives a plain `tikzcd` to paste instead (needs `\usepackage{tikz-cd}`; squiggly arrows also `\usetikzlibrary{decorations.pathmorphing}`).
+
+- Double-click a cell (or select it and press ↵) to write in it: math, with the label editor's snippets; ⋅ and ↺ (commutes) buttons sit at its bottom right.
+- Each cell has an inner part around its text and an outer ring. Drag from the inner part to another cell for an arrow (empty ends get a `\bullet`); drag the outer ring to move the cell (and the other selected ones); drag the outer ring of an empty cell to select with a box.
+- Click an arrow to select it. The style panel has its colour, thickness, ends and line (start | line | end, as in quiver), labels on the left, in the middle and on the right (each upright or along the arrow), and position, offset, curve and length.
+- With nothing selected: Square / Hexagonal, Row sep, Col sep and Text sliders, Small / Normal / Large, and the text height marks (⅓, ½, all). A column is as wide as its widest cell plus half an empty cell (an empty column: Col sep), so small text gives narrow columns; empty rows and columns shrink with the sliders. About seven empty cells fit across the text width.
+- ⌫ deletes, arrow keys move cells, ⌘C ⌘V ⌘D copy, paste (at the mouse) and duplicate cells with their arrows, ⌘A selects all, 1–7 and `-` `.` style arrows. The library keeps pieces of diagrams too.
 
 ## Using figures in LaTeX
 
@@ -95,9 +115,9 @@ In the text panel: labels are **math by default** (`\cO_K`), but a label contain
 
 **Labels made with the Label button** (⇧T) stay with what they label, and are deleted, copied and duplicated with it. Text made with the Text tool is centred on the point you clicked. A label's outline fits its visible text, and labels are placed, picked and lined up by that box (the TikZ node keeps its usual padding, so the PDF is unchanged). After every change they find their spot again, as near where they were first put as they can be clear of lines, so a label pushed aside (say by a pasted copy) comes back once the way is clear. One you move by hand stays where you put it and just moves with its object. In the style panel, "Keeps clear of lines" turns this off, and a 3×3 grid puts the label at a side or corner of what it labels (the middle: on top of it); **Auto** lets it find its own spot again.
 
-**Text along a curve:** select an open curve and type into "Text along the curve" in the style panel; the curve is replaced by the text (TikZ's `decorations.text`, which `tikzfig.sty` loads; pasted pictures need `\usetikzlibrary{decorations.text}`).
+**Text along a line or curve:** select an open line, polyline or curve and type into "Text along the curve" in the style panel; the curve is replaced by the text (TikZ's `decorations.text`, which `tikzfig.sty` loads; pasted pictures need `\usetikzlibrary{decorations.text}`).
 
-**Arrows** (style panel): the first row is arrowheads at the ends; the second puts one or two in the middle of each straight edge, or halfway along a curve or ellipse, for identification diagrams (a torus as a square with marked edges) and contours.
+**Arrows** (style panel): what goes at the start and at the end (nothing, an arrowhead, two heads, a hook, a flat end, a dot); the rows below puts one or two in the middle of each straight edge, or halfway along a curve or ellipse, for identification diagrams (a torus as a square with marked edges) and contours.
 
 **Plot a function** (⌘K): type `y =` something, like `x^3/3 - x` or `sin(2x), -pi, pi` (the range of x is optional; by default the width of the view). It becomes an ordinary curve that follows the graph closely, split where the function is undefined or jumps (`1/x`, `tan x`). Also in ⌘K: **Regular polygon…**, and **Blend**: select two lines, curves or shapes and get any number evenly in between (families of curves, homotopies, level sets).
 
@@ -108,6 +128,8 @@ In the text panel: labels are **math by default** (`\cO_K`), but a label contain
 **See-through fills** (Fill, "See-through") let overlapping shapes show both colours, as in Venn diagrams. A label's **White background** lets it sit on a line.
 
 **Show height** (knots, braids, a curve passing in front of a surface): select two lines that cross, right-click, Show height. The one in front goes over: the one behind gets a gap where they cross (its fill stays whole). ⌘] / ⌘[ swap which is on top; the menu item again turns it off.
+
+**Text height marks** (Settings): lines at a third, half and all of your documents' text height, below the top of the drawing.
 
 **Library:** click a figure to insert it, or press its number (1–9, 0) to put it at the mouse. Drag figures to reorder them; right-click one to rename it or insert it at half or twice its size.
 
