@@ -4,7 +4,7 @@ import type { Box } from "./model/geometry";
 import { DEFAULT_SETTINGS, type Settings } from "./model/settings";
 import type { SnapResult } from "./model/snap";
 import type { Guide } from "./model/guides";
-import { DEFAULT_STYLE, emptyScene, newId, type Obj, type Scene, type Style } from "./model/types";
+import { DEFAULT_STYLE, emptyScene, newId, type FontSize, type Obj, type Scene, type Style } from "./model/types";
 
 export type ToolName = "select" | "line" | "polyline" | "curve" | "sketch" | "rect" | "ngon" | "circle" | "ellipse" | "fill" | "point" | "text" | "trim";
 
@@ -30,6 +30,8 @@ export interface AppState {
   view: View;
   /** Style for new objects. */
   style: Style;
+  /** Text size for new text boxes (the last one chosen). */
+  labelFont: FontSize;
   settings: Settings;
   /** Label currently being edited in the text panel. */
   editingLabel: string | null;
@@ -111,6 +113,7 @@ class Store {
     tool: "select",
     view: { cx: 0, cy: 0, zoom: TRUE_ZOOM * 1.5 },
     style: { ...DEFAULT_STYLE },
+    labelFont: "",
     settings: DEFAULT_SETTINGS,
     editingLabel: null,
     pointEdit: null,

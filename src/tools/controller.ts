@@ -640,7 +640,7 @@ export function onPointerDown(e: PEvent) {
         return;
       }
       // Its text is centred on the point clicked (once it's compiled).
-      const o: Obj = { id: newId(), type: "label", style: { ...s.style, fill: null }, p: sp, text: "", textMode: false, anchor: "center", font: "", inkAt: sp };
+      const o: Obj = { id: newId(), type: "label", style: { ...s.style, fill: null }, p: sp, text: "", textMode: false, anchor: "center", font: s.labelFont, inkAt: sp };
       finishCreate(o);
       return;
     }
@@ -844,7 +844,7 @@ export function onPointerMove(e: PEvent) {
     }
     case "sketch": {
       drag.pts.push(e.world);
-      store.set({ preview: [{ id: "__draft", type: "path", style: { ...s.style, fill: null, arrowStart: false, arrowEnd: false, dash: "solid" }, pts: drag.pts.slice(), closed: false }] });
+      store.set({ preview: [{ id: "__draft", type: "path", style: { ...s.style, fill: null, arrowStart: false, arrowEnd: false, mid: undefined, wave: undefined, dash: "solid" }, pts: drag.pts.slice(), closed: false }] });
       return;
     }
     case "handle": {

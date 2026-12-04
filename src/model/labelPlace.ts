@@ -24,7 +24,8 @@ function anchorFor(dx: number, dy: number): Anchor {
 function strokes(objs: Obj[]): [Vec, Vec][] {
   const out: [Vec, Vec][] = [];
   for (const o of objs) {
-    if (o.style.stroke === null && o.type !== "point") continue;
+    // Text along a curve and a fill with no outline count too (their edge is a line to keep clear of).
+    if (o.style.stroke === null && o.type !== "point" && !o.style.fill && !(o.type === "curve" && o.text)) continue;
     if (o.type === "path") out.push(...pathSegments(o));
     else if (o.type === "curve") {
       const pts = sampleCurve(o, 16);
@@ -75,6 +76,10 @@ function boxAt(p: Vec, anchor: Anchor, size: { w: number; h: number }): Box {
   const minY = p.y - fy * size.h;
   return { minX, minY, maxX: minX + size.w, maxY: minY + size.h };
 }
+
+/** Does a line of this object count for keeping labels clear? (A hidden
+ *  text curve still shows its text.) */
+const obstacle = (o: Obj) => o.type !== "label" && (!o.hidden || (o.type === "curve" && !!o.text));
 
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX)) * Math.max(0, Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY));
 
@@ -268,7 +273,7 @@ export function labelCrossesLines(b: Box, scene: Obj[], ignore: string[] = []): 
   const s = 0.01;
   const inner = { minX: b.minX + s, minY: b.minY + s, maxX: b.maxX - s, maxY: b.maxY - s };
   if (inner.minX > inner.maxX || inner.minY > inner.maxY) return false;
-  return strokes(scene.filter((o) => o.type !== "label" && !ign.has(o.id) && !o.hidden)).some(([a, e]) => segHitsBox(a, e, inner));
+  return strokes(scene.filter((o) => obstacle(o) && !ign.has(o.id))).some(([a, e]) => segHitsBox(a, e, inner));
 }
 
 /** Best spot and anchor for a label of the given size labelling `targets`.
@@ -288,7 +293,7 @@ export function placeLabel(
   const brace = targets.length === 1 ? braceTip(targets[0]) : null;
   if (brace) return { p: { x: brace.tip.x + brace.n.x * gap, y: brace.tip.y + brace.n.y * gap }, anchor: anchorFor(brace.n.x, brace.n.y) };
   const ign = new Set(ignore);
-  const segs = strokes(scene.filter((o) => o.type !== "label" && !ign.has(o.id) && !o.hidden));
+  const segs = strokes(scene.filter((o) => obstacle(o) && !ign.has(o.id)));
   const labels = scene.filter((o): o is LabelObj => o.type === "label" && !ign.has(o.id)).map(labelBoxOf).filter((b): b is Box => !!b);
   let best: Candidate | null = null;
   let bestScore = Infinity;

@@ -326,7 +326,10 @@ export function StylePanel() {
           <h4>Size</h4>
           <Seg
             value={labels[0].font}
-            onPick={(font) => applyProps({ font } as Partial<Obj>, (o) => o.type === "label")}
+            onPick={(font) => {
+              store.set({ labelFont: font });
+              applyProps({ font } as Partial<Obj>, (o) => o.type === "label");
+            }}
             options={FONT_SIZES.map((f, i) => ({
               v: f,
               label: <span style={{ fontFamily: "Georgia, serif", fontSize: [9, 10.5, 12, 13.5, 15, 17, 19.5][i] }}>A</span>,

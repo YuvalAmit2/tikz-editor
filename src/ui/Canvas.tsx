@@ -414,10 +414,35 @@ function PlainObjView({ o, z }: { o: Obj; z: number }) {
   }
 }
 
+// Is a pointer button held down? (A label that moves under the pointer, as it
+// is dragged or carried along, shouldn't be animated.)
+let pointerHeld = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", () => (pointerHeld = true), true);
+  window.addEventListener("pointerup", () => (pointerHeld = false), true);
+  window.addEventListener("pointercancel", () => (pointerHeld = false), true);
+}
+
 function LabelView({ o, z }: { o: Extract<Obj, { type: "label" }>; z: number }) {
   const editing = useStore((s) => s.editingLabel === o.id);
   const e = getLabel(o);
   const b = labelNodeBox(o);
+  // A label that moves by itself (placed again, undone...) slides a short way
+  // with a quick ease in and out, so you can see it move.
+  const move = useRef<SVGGElement>(null);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  const bx = b?.minX;
+  const by = b?.maxY;
+  useLayoutEffect(() => {
+    if (bx === undefined || by === undefined) return;
+    const prev = last.current;
+    last.current = { x: bx, y: by };
+    if (!prev || pointerHeld || !move.current?.animate) return;
+    const dx = prev.x - bx;
+    const dy = prev.y - by;
+    if (Math.hypot(dx, dy) < 0.02 || Math.hypot(dx, dy) > 20) return;
+    move.current.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "translate(0px,0px)" }], { duration: 160, easing: "ease-in-out" });
+  }, [bx, by]);
   if (!e || !b) {
     // Empty label: show where it is while it's being edited.
     if (!editing) return null;
@@ -427,9 +452,11 @@ function LabelView({ o, z }: { o: Extract<Obj, { type: "label" }>; z: number }) 
   if (e.status === "ok") {
     const url = labelImage(e, z);
     return (
-      <g data-id={o.id} transform={`translate(${b.minX},${b.maxY}) scale(1,-1)`}>
-        {o.bg && <rect x={0} y={0} width={b.maxX - b.minX} height={b.maxY - b.minY} fill="white" />}
-        {url && <image href={url} x={0} y={0} width={b.maxX - b.minX} height={b.maxY - b.minY} preserveAspectRatio="none" />}
+      <g ref={move}>
+        <g data-id={o.id} transform={`translate(${b.minX},${b.maxY}) scale(1,-1)`}>
+          {o.bg && <rect x={0} y={0} width={b.maxX - b.minX} height={b.maxY - b.minY} fill="white" />}
+          {url && <image href={url} x={0} y={0} width={b.maxX - b.minX} height={b.maxY - b.minY} preserveAspectRatio="none" />}
+        </g>
       </g>
     );
   }
