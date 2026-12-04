@@ -177,9 +177,9 @@ function LineSlot({ active, k }: { active: boolean; k: string }) {
 
 const POINT_LOOKS: { look: PointLook; label: string; icon: React.ReactNode }[] = [
   { look: "dot", label: "Dot", icon: <I><circle cx="10" cy="10" r="2.5" fill="currentColor" /></I> },
-  { look: "vtick", label: "Upright dash (a tick)", icon: <I><path d="M3 12h14" opacity="0.4" /><path d="M10 7v6" strokeWidth="1.6" /></I> },
-  { look: "htick", label: "Flat dash", icon: <I><path d="M10 4v12" opacity="0.4" /><path d="M7 10h6" strokeWidth="1.6" /></I> },
-  { look: "normal", label: "Dash across the line it's on", icon: <I><path d="M3 15C7 13 12 9 17 4" opacity="0.4" /><path d="M8 8.5l3.4 4" strokeWidth="1.6" /></I> },
+  { look: "vtick", label: "Vertical", icon: <I><path d="M3 12h14" opacity="0.4" /><path d="M10 7v6" strokeWidth="1.6" /></I> },
+  { look: "htick", label: "Horizontal", icon: <I><path d="M10 4v12" opacity="0.4" /><path d="M7 10h6" strokeWidth="1.6" /></I> },
+  { look: "normal", label: "Orthogonal", icon: <I><path d="M3 15C7 13 12 9 17 4" opacity="0.4" /><path d="M8 8.5l3.4 4" strokeWidth="1.6" /></I> },
 ];
 
 /** The Point tool, with a menu of looks. */
