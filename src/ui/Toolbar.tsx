@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { copyTikz, flipH, flipV, newFigure, open, rotate90, save, setSnapKind, setTool } from "../actions";
+import { copyTikz, newDiagram, flipH, flipV, newFigure, open, rotate90, save, setSnapKind, setTool } from "../actions";
 import { store, useStore, type PointLook, type ToolName } from "../store";
 
 /** An icon: every line is 1.25 wide. */
@@ -44,9 +44,11 @@ export function toolKey(t: { tool: ToolName; key: string }): string {
 export function Toolbar() {
   const tool = useStore((s) => s.tool);
   const hasSel = useStore((s) => s.selection.length > 0);
+  const diag = useStore((s) => !!s.scene.diagram);
   return (
-    <div className="toolbar">
-      <div className="group">
+    <div className={"toolbar" + (diag ? " diagram-mode" : "")}>
+      {diag && <span className="mode-name" data-testid="diagram-mode">Diagram</span>}
+      {!diag && <><div className="group">
         {TOOLS.map((t, i) => (
           <span key={t.tool} className="tool-slot">
           {(i === 1 || t.tool === "rect" || t.tool === "text") && <span className="mini-sep" />}
@@ -64,7 +66,7 @@ export function Toolbar() {
           </span>
         ))}
       </div>
-      <div className="sep" />
+      <div className="sep" /></>}
       <div className="group">
         <Btn k="⌘Z" title="Undo (⌘Z)" onClick={() => store.undo()}>
           <I><path d="M7 5L3.5 8.5 7 12" /><path d="M4 8.5h7a4.5 4.5 0 010 9H8" /></I>
@@ -73,7 +75,7 @@ export function Toolbar() {
           <I><path d="M13 5l3.5 3.5L13 12" /><path d="M16 8.5H9a4.5 4.5 0 000 9h3" /></I>
         </Btn>
       </div>
-      <div className="sep" />
+      {!diag && <><div className="sep" />
       <div className="group">
         <Btn k="⇧H" disabled={!hasSel} title="Flip horizontally (⇧H)" onClick={flipH}>
           <I><path d="M10 3v14" opacity="0.45" /><path d="M7.5 6.5L3.5 14h4zM12.5 6.5l4 7.5h-4z" /></I>
@@ -88,10 +90,11 @@ export function Toolbar() {
       <div className="sep" />
       <div className="group">
         <SnapMenu />
-      </div>
+      </div></>}
       <div className="spacer" />
       <div className="group files">
-        <button className="text-btn" title="New figure (⌘N)" onClick={newFigure}>New</button>
+        <button className="text-btn" title="New figure (⌘N)" onClick={newFigure} data-testid="new-figure">New</button>
+        <button className="text-btn" title="New commutative diagram (tikz-cd)" onClick={newDiagram} data-testid="new-diagram">Diagram</button>
         <button className="text-btn" title="Open (⌘O)" onClick={open}>Open</button>
         <button className="text-btn primary" title="Save (⌘S)" onClick={() => save()}>Save</button>
         <button className="text-btn" title="Copy a tikzpicture to paste into your document" data-testid="copy-tikz" onClick={copyTikz}>Copy</button>

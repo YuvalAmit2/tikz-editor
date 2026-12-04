@@ -12,6 +12,7 @@ import { componentAt, componentPieces, components, componentStyles, piecesSvgD }
 import { PALETTE, TINTS, isCustomColor, splitTint, xcolorCss } from "../model/xcolor";
 import { askText, store, useStore, type PointLook } from "../store";
 import { POINT_LOOKS } from "./Toolbar";
+import { DiagramPanel } from "../diagram/DiagramPanel";
 
 const withTint = (base: string, tint: number) => (tint >= 100 || isCustomColor(base) ? base : `${base}!${tint}`);
 
@@ -40,12 +41,12 @@ function LabelPosition({ at }: { at: Anchor | "custom" | null }) {
 }
 
 /** A shortcut written on a button (when Settings shows them). */
-function K({ k }: { k: string }) {
+export function K({ k }: { k: string }) {
   const show = useStore((s) => s.settings.showKeys && s.settings.showStyleKeys);
   return show ? <span className="pkey">{k}</span> : null;
 }
 
-function Swatches({ value, onPick, allowNone, testid }: { value: string | null; onPick: (c: string | null) => void; allowNone?: boolean; testid: string }) {
+export function Swatches({ value, onPick, allowNone, testid }: { value: string | null; onPick: (c: string | null) => void; allowNone?: boolean; testid: string }) {
   const [picking, setPicking] = useState(false);
   const settings = useStore((s) => s.settings);
   const custom = settings.customColors ?? [];
@@ -82,7 +83,7 @@ function Swatches({ value, onPick, allowNone, testid }: { value: string | null; 
   );
 }
 
-function Seg<T extends string | number | boolean>({ options, value, onPick, testid }: { options: { v: T; label: React.ReactNode; title?: string; k?: string }[]; value: T | undefined; onPick: (v: T) => void; testid?: string }) {
+export function Seg<T extends string | number | boolean>({ options, value, onPick, testid }: { options: { v: T; label: React.ReactNode; title?: string; k?: string }[]; value: T | undefined; onPick: (v: T) => void; testid?: string }) {
   return (
     <div className="seg">
       {options.map((o) => (
@@ -187,6 +188,11 @@ function PiecesSection({ id, pieces, picked }: { id: string; pieces: NonNullable
 }
 
 export function StylePanel() {
+  const diag = useStore((s) => !!s.scene.diagram);
+  return diag ? <DiagramPanel /> : <FigurePanel />;
+}
+
+function FigurePanel() {
   const sel = useStore((s) => s.selection);
   const scene = useStore((s) => s.scene);
   const current = useStore((s) => s.style);

@@ -24,7 +24,10 @@ import {
   shiftWithGrace,
   type PEvent,
 } from "../tools/controller";
-import { store, useStore } from "../store";
+import { store, useStore, type AppState } from "../store";
+import { DiagramView } from "../diagram/View";
+import { layoutOf } from "../diagram/labels";
+import { diagramBox } from "../diagram/actions";
 import { visibleGrid } from "../model/snap";
 
 const SEL = "#2f6fed";
@@ -105,7 +108,7 @@ export function Canvas() {
         height={size.h}
         data-testid="canvas"
         className={`canvas tool-${s.tool}${isPanning() ? " panning" : ""}`}
-        style={s.hoverCursor && s.tool === "select" && !isPanning() ? { cursor: s.hoverCursor } : undefined}
+        style={s.scene.diagram && !isPanning() ? { cursor: diagCursor(s) } : s.hoverCursor && s.tool === "select" && !isPanning() ? { cursor: s.hoverCursor } : undefined}
         onMouseDown={(e) => e.preventDefault()}
         onPointerDown={(e) => {
           e.preventDefault(); // keep keyboard focus where we put it (e.g. the label editor)
@@ -120,11 +123,17 @@ export function Canvas() {
           e.preventDefault();
           onContextMenu(ev(e), { x: e.clientX, y: e.clientY });
         }}
-        onPointerLeave={() => store.set({ cursor: null, insertHint: null })}
+        onPointerLeave={() => store.set({ cursor: null, insertHint: null, diagHover: null })}
       >
-        {s.settings.showGrid && <Grid size={size} z={z} tx={tx} ty={ty} grid={s.settings.gridSize} />}
-        {s.settings.showTextWidthGuide && <TextWidthGuide size={size} z={z} tx={tx} widthCm={s.settings.textWidthCm} />}
-        <g transform={`matrix(${z},0,0,${-z},${tx},${ty})`}>
+        {s.settings.showGrid && !s.scene.diagram && <Grid size={size} z={z} tx={tx} ty={ty} grid={s.settings.gridSize} />}
+        {(s.settings.showTextWidthGuide || s.scene.diagram) && <TextWidthGuide size={size} z={z} tx={tx} widthCm={s.settings.textWidthCm} cx={s.scene.diagram ? pageRegion(s)?.cx : undefined} />}
+        {(s.scene.diagram ? s.scene.diagram.heightMarks !== false : s.settings.showHeightGuide) && <TextHeightGuide size={size} z={z} ty={ty} heightCm={s.settings.textHeightCm} top={pageRegion(s)?.top ?? 0} />}
+        {s.scene.diagram && (
+          <g transform={`matrix(${z},0,0,${-z},${tx},${ty})`}>
+            <DiagramView d={s.scene.diagram} z={z} view={{ minX: -tx / z, maxX: (size.w - tx) / z, minY: (ty - size.h) / z, maxY: ty / z }} />
+          </g>
+        )}
+        {!s.scene.diagram && <g transform={`matrix(${z},0,0,${-z},${tx},${ty})`}>
           <PatternDefs objects={[...s.scene.objects, ...s.preview]} />
           {s.scene.objects.map((o) => (
             <ObjView key={o.id} o={o} z={z} />
@@ -138,8 +147,8 @@ export function Canvas() {
               <Highlight key={"hl" + o.id} o={o} z={z} />
             ))}
           <PieceHighlights z={z} />
-        </g>
-        <SelectionOverlay toScreen={toScreen} multi={s.selection.length > 1} />
+        </g>}
+        {!s.scene.diagram && <SelectionOverlay toScreen={toScreen} multi={s.selection.length > 1} />}
         {s.lasso && s.lasso.length > 1 && (
           <path
             d={s.lasso.map((p, i) => { const q = toScreen(p); return `${i ? "L" : "M"}${q.x},${q.y}`; }).join(" ") + " Z"}
@@ -167,8 +176,22 @@ export function Canvas() {
 function BackToDrawing({ size }: { size: { w: number; h: number } }) {
   const objects = useStore((s) => s.scene.objects);
   const view = useStore((s) => s.view);
+  const st = useStore((s) => s);
   let b: Box | null = null;
   for (const o of objects) b = unionBox(b, o.type === "label" ? labelBox(o) : geomBox(o));
+  // A diagram: its cells (an empty one: where its first cells go). A
+  // figure with the height marks on and nothing drawn yet: the top of the page.
+  if (st.scene.diagram) {
+    b = diagramBox();
+    if (!b) {
+      const L = layoutOf(st.scene.diagram);
+      const r = L.cellRect(0, 0);
+      b = { minX: r.minX, maxX: r.maxX + L.cu(1) * 2, minY: r.minY, maxY: r.maxY };
+    }
+  } else if (!b && st.settings.showHeightGuide) {
+    const pr = pageRegion(st)!;
+    b = { minX: pr.cx - 2, maxX: pr.cx + 2, minY: pr.top - 3, maxY: pr.top };
+  }
   if (!b) return null;
   const z = view.zoom;
   const vw = size.w / z;
@@ -461,7 +484,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("pointercancel", () => (pointerHeld = false), true);
 }
 
-function LabelView({ o, z }: { o: Extract<Obj, { type: "label" }>; z: number }) {
+export function LabelView({ o, z }: { o: Extract<Obj, { type: "label" }>; z: number }) {
   const e = getLabel(o);
   const b = labelNodeBox(o);
   // A label that moves by itself (placed again, undone...) slides a short way
@@ -666,9 +689,51 @@ function Grid({ size, z, tx, ty, grid }: { size: { w: number; h: number }; z: nu
   return <g pointerEvents="none">{lines}</g>;
 }
 
-function TextWidthGuide({ size, z, tx, widthCm }: { size: { w: number; h: number }; z: number; tx: number; widthCm: number }) {
+/** Where the page guides go: the text width centred on cx, the text height
+ *  down from top. In a diagram: around the diagram (its first row when
+ *  empty); in a figure: the guide's centre and the top of the drawing. */
+export function pageRegion(s: AppState): { cx: number; top: number } | null {
+  if (s.scene.diagram) {
+    const L = layoutOf(s.scene.diagram);
+    const b = L.box();
+    return b ? { cx: (b.minX + b.maxX) / 2, top: b.maxY + 0.2 } : { cx: L.x(0), top: L.y(0) + L.ru(0) / 2 };
+  }
+  let b: Box | null = null;
+  for (const o of s.scene.objects) b = unionBox(b, o.type === "label" ? labelBox(o) : geomBox(o));
+  return { cx: s.guideCx, top: b ? b.maxY : s.view.cy + 5 };
+}
+
+function diagCursor(s: AppState): string | undefined {
+  if (s.diagDrag) return "crosshair";
+  if (s.diagMove) return "grabbing";
+  const h = s.diagHover;
+  if (!h) return undefined;
+  if (h.inner) return "crosshair";
+  return s.scene.diagram!.cells.some((c) => c.r === h.r && c.c === h.c) ? "grab" : undefined;
+}
+
+/** Lines at a third, half and the whole of the text height, below `top`. */
+function TextHeightGuide({ size, z, ty, heightCm, top }: { size: { w: number; h: number }; z: number; ty: number; heightCm: number; top: number }) {
+  const marks: [number, string][] = [[1 / 3, "⅓"], [1 / 2, "½"], [1, "text height"]];
+  const ys = [top, ...marks.map(([f]) => top - f * heightCm)].map((y) => -y * z + ty);
+  return (
+    <g pointerEvents="none" data-testid="height-guide">
+      {ys.map((y, i) => (
+        <line key={i} x1={0} x2={size.w} y1={y} y2={y} stroke="#c9a227" strokeOpacity={i === 0 ? 0.35 : 0.8} strokeDasharray="6 4" />
+      ))}
+      {marks.map(([, t], i) => (
+        <text key={t} x={size.w - 8} y={ys[i + 1] - 5} textAnchor="end" fontSize={11} fill="#a07f10" fontFamily="system-ui, sans-serif">
+          {t}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+function TextWidthGuide({ size, z, tx, widthCm, cx: at }: { size: { w: number; h: number }; z: number; tx: number; widthCm: number; cx?: number }) {
   // Fixed while you draw (set when the figure is opened).
-  const cx = useStore((s) => s.guideCx);
+  const guideCx = useStore((s) => s.guideCx);
+  const cx = at ?? guideCx;
   const xs = [cx - widthCm / 2, cx + widthCm / 2].map((x) => x * z + tx);
   return (
     <g pointerEvents="none">

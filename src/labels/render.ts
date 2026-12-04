@@ -30,6 +30,11 @@ interface Entry {
 }
 
 const cache = new Map<string, Entry>();
+/** Labels that aren't scene objects (a diagram's cells and arrow labels). */
+let extraLabels: () => LabelObj[] = () => [];
+export function setExtraLabels(f: () => LabelObj[]) {
+  extraLabels = f;
+}
 let pending = new Map<string, { body: string; opts: string }>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let firstPending = 0;
@@ -78,7 +83,7 @@ async function flush() {
   pending = new Map();
   // Skip texts that are no longer on the canvas (intermediate states while
   // typing); they'll be requested again if they come back.
-  const live = new Set(store.get().scene.objects.filter((o) => o.type === "label").map((o) => labelKey(o as LabelObj)));
+  const live = new Set([...store.get().scene.objects.filter((o) => o.type === "label"), ...extraLabels()].map((o) => labelKey(o as LabelObj)));
   for (const key of batch.keys()) if (!live.has(key)) cache.delete(key);
   const labels = [...batch].filter(([key]) => live.has(key)).map(([key, j]) => ({ key, body: j.body, opts: j.opts }));
   if (labels.length === 0) return;

@@ -1,0 +1,241 @@
+// Drawing a diagram on the canvas (world coordinates: cm, y up).
+import { useStore, type AppState } from "../store";
+import { ptToCm } from "../model/geometry";
+import { xcolorCss } from "../model/xcolor";
+import type { Vec } from "../model/types";
+import { LabelView } from "../ui/Canvas";
+import { arrowLabel, cellLabel, layoutOf } from "./labels";
+import { bezPoint, bezSlice, bezTangent, type Layout } from "./layout";
+import { cellAt, moveCells, type DTip, type DiagArrow, type Diagram } from "./model";
+
+const SEL = "#2f6fed";
+
+type Bez = [Vec, Vec, Vec, Vec];
+const bezD = (b: Bez) => `M${b[0].x},${b[0].y} C${b[1].x},${b[1].y} ${b[2].x},${b[2].y} ${b[3].x},${b[3].y}`;
+
+export function DiagramView({ d, z, view }: { d: Diagram; z: number; view: { minX: number; maxX: number; minY: number; maxY: number } }) {
+  const L = layoutOf(d);
+  const sel = useStore((s) => s.selection);
+  const hover = useStore((s) => s.diagHover);
+  const drag = useStore((s) => s.diagDrag);
+  const move = useStore((s) => s.diagMove);
+  const marquee = useStore((s) => s.marquee);
+  const selected = new Set(sel);
+  return (
+    <g data-testid="diagram">
+      <CellGrid L={L} z={z} view={view} />
+      {hover && !drag && !move && !marquee && <HoverCell L={L} d={d} r={hover.r} c={hover.c} inner={hover.inner} z={z} />}
+      {d.arrows.map((a) => selected.has(a.id) && <ArrowHighlight key={"h" + a.id} a={a} L={L} z={z} />)}
+      {d.cells.map((c) => {
+        if (!selected.has(c.id)) return null;
+        const p = L.centre(c);
+        const s = L.textSize(c) ?? { w: 0.2, h: 0.2 };
+        const pad = 0.08;
+        return <rect key={"s" + c.id} x={p.x - s.w / 2 - pad} y={p.y - s.h / 2 - pad} width={s.w + 2 * pad} height={s.h + 2 * pad} rx={0.06} fill="rgba(47,111,237,0.1)" stroke={SEL} strokeWidth={1.2 / z} data-testid="cell-selected" />;
+      })}
+      {d.arrows.map((a) => (
+        <ArrowView key={a.id} a={a} L={L} d={d} z={z} />
+      ))}
+      {d.cells.map((c) => {
+        if (!c.text.trim()) return null;
+        const faded = move && selected.has(c.id);
+        const o = cellLabel(d, c, L.centre(c));
+        return (
+          <g key={c.id} data-cell={c.id} opacity={faded ? 0.35 : 1}>
+            <LabelView o={o} z={z} />
+          </g>
+        );
+      })}
+      {move && <MovePreview d={d} L={L} dr={move.dr} dc={move.dc} ok={move.ok} z={z} />}
+      {drag && <DragPreview L={L} d={d} drag={drag} z={z} />}
+    </g>
+  );
+}
+
+/** Dashed lines between cells (square lattice), or faint dots at the cells (hexagonal). */
+function CellGrid({ L, z, view }: { L: Layout; z: number; view: { minX: number; maxX: number; minY: number; maxY: number } }) {
+  const d = L.d;
+  const out: React.ReactElement[] = [];
+  const a = L.rcAt({ x: view.minX, y: view.maxY });
+  const b = L.rcAt({ x: view.maxX, y: view.minY });
+  const r0 = a.r - 1, r1 = b.r + 1, c0 = a.c - 2, c1 = b.c + 2;
+  if ((r1 - r0) * (c1 - c0) > 6000) return null;
+  const st = { stroke: "#c4c8cf", strokeWidth: 1 / z, strokeDasharray: `${5 / z} ${4 / z}` };
+  if (d.lattice === "square") {
+    for (let c = c0; c <= c1; c++) {
+      const x = L.x(c) - L.cu(c) / 2;
+      out.push(<line key={"c" + c} x1={x} x2={x} y1={view.minY} y2={view.maxY} {...st} />);
+    }
+    for (let r = r0; r <= r1; r++) {
+      const y = L.y(r) + L.ru(r) / 2;
+      out.push(<line key={"r" + r} x1={view.minX} x2={view.maxX} y1={y} y2={y} {...st} />);
+    }
+  } else {
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        if (((r + c) % 2 + 2) % 2) continue;
+        const R = L.inner(r, c);
+        const cx = (R.minX + R.maxX) / 2, cy = (R.minY + R.maxY) / 2;
+        const rr = Math.min(R.maxX - R.minX, R.maxY - R.minY) * 0.75;
+        const pts = Array.from({ length: 6 }, (_, k) => `${cx + rr * Math.cos((Math.PI / 3) * k + Math.PI / 6)},${cy + rr * Math.sin((Math.PI / 3) * k + Math.PI / 6)}`).join(" ");
+        out.push(<polygon key={r + "," + c} points={pts} fill="none" {...st} />);
+      }
+  }
+  return <g pointerEvents="none" data-testid="diagram-grid">{out}</g>;
+}
+
+function HoverCell({ L, d, r, c, inner, z }: { L: Layout; d: Diagram; r: number; c: number; inner: boolean; z: number }) {
+  const cell = cellAt(d, r, c);
+  const R = L.cellRect(r, c);
+  const I = L.inner(r, c, cell);
+  return (
+    <g pointerEvents="none" data-testid="hover-cell">
+      <rect x={R.minX} y={R.minY} width={R.maxX - R.minX} height={R.maxY - R.minY} fill={!inner && cell ? "rgba(47,111,237,0.06)" : "rgba(0,0,0,0.025)"} />
+      <rect x={I.minX} y={I.minY} width={I.maxX - I.minX} height={I.maxY - I.minY} rx={Math.min(I.maxX - I.minX, I.maxY - I.minY) / 2} fill={inner ? "rgba(47,111,237,0.08)" : "none"} stroke={inner ? SEL : "#b9bfc9"} strokeWidth={1 / z} strokeDasharray={`${3 / z} ${3 / z}`} />
+    </g>
+  );
+}
+
+function ArrowHighlight({ a, L, z }: { a: DiagArrow; L: Layout; z: number }) {
+  const g = L.arrow(a);
+  if (!g) return null;
+  return <path d={bezD(bezSlice(g.bez, g.t0, g.t1))} fill="none" stroke={SEL} strokeOpacity={0.28} strokeWidth={10 / z} strokeLinecap="round" pointerEvents="none" data-testid="arrow-selected" />;
+}
+
+function DragPreview({ L, d, drag, z }: { L: Layout; d: Diagram; drag: NonNullable<AppState["diagDrag"]>; z: number }) {
+  const from = L.centre(drag.from);
+  const to = drag.target ? L.centre(drag.target) : drag.to;
+  const T = drag.target ? L.cellRect(drag.target.r, drag.target.c) : null;
+  void d;
+  return (
+    <g pointerEvents="none" data-testid="arrow-preview">
+      {T && <rect x={T.minX} y={T.minY} width={T.maxX - T.minX} height={T.maxY - T.minY} fill="rgba(47,111,237,0.08)" stroke={SEL} strokeWidth={1 / z} />}
+      <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={SEL} strokeWidth={1.5 / z} strokeDasharray={`${5 / z} ${3 / z}`} />
+    </g>
+  );
+}
+
+function MovePreview({ d, L, dr, dc, ok, z }: { d: Diagram; L: Layout; dr: number; dc: number; ok: boolean; z: number }) {
+  const sel = new Set(useStore((s) => s.selection));
+  const m = ok ? moveCells(d, sel, dr, dc) : null;
+  void m;
+  return (
+    <g pointerEvents="none" data-testid="move-preview">
+      {d.cells
+        .filter((c) => sel.has(c.id))
+        .map((c) => {
+          const R = L.cellRect(c.r + dr, c.c + dc);
+          return <rect key={c.id} x={R.minX} y={R.minY} width={R.maxX - R.minX} height={R.maxY - R.minY} fill={ok ? "rgba(47,111,237,0.1)" : "rgba(220,50,50,0.1)"} stroke={ok ? SEL : "#d33"} strokeWidth={1 / z} />;
+        })}
+    </g>
+  );
+}
+
+// ---------------------------------------------------------------- arrows
+
+function ArrowView({ a, L, d, z }: { a: DiagArrow; L: Layout; d: Diagram; z: number }) {
+  const g = L.arrow(a);
+  if (!g) return null;
+  const st = a.style;
+  const col = xcolorCss(st.color);
+  const lw = Math.max(ptToCm(st.width), 0.75 / z);
+  const dbl = st.line === "double";
+  const b = bezSlice(g.bez, g.t0, g.t1);
+  const len = g.length * (g.t1 - g.t0);
+  // Pull the line back under tips that have a point, so its end doesn't poke out.
+  const tipLen = (t: DTip) => (t === "arrow" || t === "twohead" ? ptToCm(1.2) + lw * (dbl ? 2 : 1) : 0);
+  const body = len > 1e-6 ? bezSlice(b, Math.min(0.45, tipLen(st.start) / len), 1 - Math.min(0.45, tipLen(st.end) / len)) : b;
+  let line: React.ReactElement;
+  if (st.line === "squiggly") line = <path d={squiggle(body, ptToCm(st.width))} fill="none" stroke={col} strokeWidth={lw} strokeLinejoin="round" />;
+  else if (dbl)
+    line = (
+      <g>
+        <path d={bezD(body)} fill="none" stroke={col} strokeWidth={lw * 3.2} />
+        <path d={bezD(body)} fill="none" stroke="white" strokeWidth={lw * 1.2} />
+      </g>
+    );
+  else {
+    const dash = st.line === "dashed" ? `${ptToCm(3)} ${ptToCm(3)}` : st.line === "dotted" ? `${ptToCm(st.width)} ${ptToCm(2)}` : undefined;
+    line = <path d={bezD(body)} fill="none" stroke={col} strokeWidth={lw} strokeDasharray={dash} strokeLinecap={st.line === "dotted" ? "round" : undefined} />;
+  }
+  const tEnd = bezTangent(b, 1);
+  const tStart = bezTangent(b, 0);
+  const unit = (v: Vec, s: number) => {
+    const l = Math.hypot(v.x, v.y) || 1;
+    return { x: (v.x / l) * s, y: (v.y / l) * s };
+  };
+  return (
+    <g data-arrow={a.id}>
+      {line}
+      <Tip kind={st.end} p={b[3]} u={unit(tEnd, 1)} travel={unit(tEnd, 1)} lw={ptToCm(st.width)} z={z} col={col} dbl={dbl} />
+      <Tip kind={st.start} p={b[0]} u={unit(tStart, -1)} travel={unit(tStart, 1)} lw={ptToCm(st.width)} z={z} col={col} dbl={dbl} />
+      {g.labels.map((l) => {
+        const o = arrowLabel(d, a, l.slot, l.c);
+        return (
+          <g key={l.slot} transform={l.angle ? `rotate(${l.angle} ${l.c.x} ${l.c.y})` : undefined} data-label={l.slot}>
+            <LabelView o={o} z={z} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** A wavy line along a cubic (tikz-cd's squiggly). */
+function squiggle(b: Bez, lw: number): string {
+  const N = 200;
+  const pts: Vec[] = [];
+  let acc = 0;
+  let prev = bezPoint(b, 0);
+  const wl = Math.max(9.25 * lw, ptToCm(3.2));
+  const amp = Math.max(1.9 * lw, ptToCm(0.8));
+  let total = 0;
+  for (let i = 1; i <= N; i++) {
+    const q = bezPoint(b, i / N);
+    total += Math.hypot(q.x - prev.x, q.y - prev.y);
+    prev = q;
+  }
+  prev = bezPoint(b, 0);
+  const pad = Math.min(total / 4, 6 * lw);
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const q = bezPoint(b, t);
+    acc += Math.hypot(q.x - prev.x, q.y - prev.y);
+    prev = q;
+    const T = bezTangent(b, t);
+    const l = Math.hypot(T.x, T.y) || 1;
+    const k = acc < pad || acc > total - pad ? 0 : Math.sin(((acc - pad) / wl) * 2 * Math.PI) * amp;
+    pts.push({ x: q.x - (T.y / l) * k, y: q.y + (T.x / l) * k });
+  }
+  return pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
+}
+
+/** A tip at p; u points out of the arrow there, travel along the arrow. */
+export function Tip({ kind, p, u, travel, lw, z, col, dbl }: { kind: DTip; p: Vec; u: Vec; travel: Vec; lw: number; z: number; col: string; dbl?: boolean }) {
+  if (kind === "none") return null;
+  const sw = Math.max(lw, 0.75 / z);
+  const n = { x: -travel.y, y: travel.x }; // left of the direction of travel
+  const s = dbl ? 1.5 : 1;
+  const L = (ptToCm(2.2) + 3.5 * lw) * s;
+  const W = (ptToCm(1.6) + 2.5 * lw) * s;
+  const head = (q: Vec, key: string) => {
+    const nn = { x: -u.y, y: u.x };
+    const back = { x: q.x - u.x * L, y: q.y - u.y * L };
+    const p1 = { x: back.x + nn.x * W, y: back.y + nn.y * W };
+    const p2 = { x: back.x - nn.x * W, y: back.y - nn.y * W };
+    const c1 = { x: q.x - u.x * L * 0.3 + nn.x * W * 0.15, y: q.y - u.y * L * 0.3 + nn.y * W * 0.15 };
+    const c2 = { x: q.x - u.x * L * 0.3 - nn.x * W * 0.15, y: q.y - u.y * L * 0.3 - nn.y * W * 0.15 };
+    return <path key={key} d={`M${p1.x},${p1.y} Q${c1.x},${c1.y} ${q.x},${q.y} Q${c2.x},${c2.y} ${p2.x},${p2.y}`} fill="none" stroke={col} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />;
+  };
+  if (kind === "arrow") return head(p, "a");
+  if (kind === "twohead") return <g>{head(p, "a")}{head({ x: p.x - u.x * L * 0.65, y: p.y - u.y * L * 0.65 }, "b")}</g>;
+  if (kind === "bar") {
+    const h = (ptToCm(2.6) + 1.5 * lw) * s;
+    return <line x1={p.x - n.x * h} y1={p.y - n.y * h} x2={p.x + n.x * h} y2={p.y + n.y * h} stroke={col} strokeWidth={sw} strokeLinecap="round" />;
+  }
+  // A hook: curls round to the left, bulging out past the end.
+  const r = ptToCm(1.9) + lw;
+  const q = { x: p.x + n.x * 2 * r, y: p.y + n.y * 2 * r };
+  const k = 1.33 * r;
+  return <path d={`M${p.x},${p.y} C${p.x + u.x * k},${p.y + u.y * k} ${q.x + u.x * k},${q.y + u.y * k} ${q.x},${q.y}`} fill="none" stroke={col} strokeWidth={sw} strokeLinecap="round" />;
+}

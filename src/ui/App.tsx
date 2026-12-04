@@ -35,6 +35,7 @@ import { insertLibraryItem, libraryStore } from "../library";
 import { ContextMenu } from "./ContextMenu";
 import { closeTab, closeWindow, cyclePiece, groupSelection, newTab, nextTab, smartLabel, toggleDash, toggleGridSnap, toggleHidden, ungroupSelection } from "../actions";
 import { TabBar } from "./TabBar";
+import { copyDiag, diagKey, pasteDiag, selectAllDiag } from "../diagram/actions";
 import { Choice } from "./Choice";
 import { store, useStore } from "../store";
 import { Canvas } from "./Canvas";
@@ -74,6 +75,13 @@ function onKeyDown(e: KeyboardEvent) {
 
   if (mod) {
     const handled = () => e.preventDefault();
+    if (s.scene.diagram) {
+      if (k === "a") return handled(), selectAllDiag();
+      if (k === "c") return handled(), copyDiag();
+      if (k === "v") return handled(), pasteDiag(s.diagHover ?? undefined);
+      if (k === "d") return handled(), (copyDiag(), pasteDiag());
+      if (["g", "h", "]", "["].includes(k)) return handled();
+    }
     if (k === "z" && e.shiftKey) return handled(), store.redo();
     // While drawing a polyline/curve, undo takes back the last click.
     if (k === "z" && hasDraft() && (s.tool === "polyline" || s.tool === "curve")) return handled(), removeLastDraftPoint();
@@ -103,6 +111,7 @@ function onKeyDown(e: KeyboardEvent) {
     return;
   }
 
+  if (s.scene.diagram && diagKey(e)) return;
   if (e.key === "Tab" && !e.altKey) {
     e.preventDefault();
     cyclePiece(e.shiftKey ? -1 : 1);

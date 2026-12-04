@@ -32,6 +32,9 @@ export interface Settings {
   /** Text width of the target document in cm (for the page-width guide). */
   textWidthCm: number;
   showTextWidthGuide: boolean;
+  /** Text height of the target document in cm, and lines at ⅓, ½ and all of it. */
+  textHeightCm: number;
+  showHeightGuide: boolean;
   /** In the text panel: Enter commits the label (Shift+Enter = new line). */
   enterCommitsLabel: boolean;
   /** Path to the VS Code snippet file (latex.json). Empty: yalatex's. */
@@ -82,6 +85,8 @@ export const DEFAULT_SETTINGS: Settings = {
   preambleFile: "",
   textWidthCm: 15.9,
   showTextWidthGuide: false,
+  textHeightCm: 23.9,
+  showHeightGuide: false,
   enterCommitsLabel: true,
   snippetFile: "",
   sketchSmoothing: 4,

@@ -1,4 +1,5 @@
 // Pointer handling for all tools.
+import { diagDoubleClick, diagDown, diagMove, diagUp } from "../diagram/controller";
 import {
   add,
   dist,
@@ -605,6 +606,7 @@ export function onPointerDown(e: PEvent) {
     return;
   }
   if (e.button !== 0) return;
+  if (s.scene.diagram) return diagDown(e);
 
   if (s.tool === "select") return selectDown(e);
 
@@ -754,6 +756,7 @@ function selectDown(e: PEvent) {
 /** Right click: select what's under the mouse (keeping a selection that
  *  includes it) and open the menu. */
 export function onContextMenu(e: PEvent, client: Vec) {
+  if (store.get().scene.diagram) return;
   const s = store.get();
   if (s.tool !== "select") return;
   const hit = objectAt(e.world);
@@ -801,6 +804,7 @@ export function onPointerMove(e: PEvent) {
   lastPoint = e.world;
   store.set({ cursor: e.world });
   const drag = currentDrag();
+  if (s.scene.diagram && drag.kind !== "pan") return diagMove(e);
   switch (drag.kind) {
     case "pan": {
       const d = sub(e.screen, drag.startScreen);
@@ -1030,6 +1034,7 @@ export function onPointerUp(e: PEvent) {
   const s = store.get();
   const d = drag;
   drag = { kind: "none" };
+  if (s.scene.diagram && d.kind !== "pan") return diagUp(e);
   if (s.guides.length) store.set({ guides: [] });
   switch (d.kind) {
     case "move": {
@@ -1122,6 +1127,7 @@ function degenerate(o: Obj, zoom: number): boolean {
 
 export function onDoubleClick(e: PEvent) {
   const s = store.get();
+  if (s.scene.diagram) return diagDoubleClick(e);
   if (s.tool === "curve") {
     // The double click's clicks added anchors at the same spot; drop them.
     while (cdraft.length >= 2 && dist(cdraft[cdraft.length - 1].p, cdraft[cdraft.length - 2].p) < 1e-9) cdraft.pop();

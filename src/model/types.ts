@@ -1,3 +1,5 @@
+import type { Diagram } from "../diagram/model";
+
 // The scene model. All coordinates are in cm, with y pointing UP (as in TikZ).
 
 export interface Vec {
@@ -229,6 +231,8 @@ export type Obj = PathObj | EllipseObj | PointObj | LabelObj | CurveObj;
 export interface Scene {
   version: 1;
   objects: Obj[];
+  /** A commutative diagram (.diag file) instead of a drawing. */
+  diagram?: Diagram;
 }
 
 export const emptyScene = (): Scene => ({ version: 1, objects: [] });

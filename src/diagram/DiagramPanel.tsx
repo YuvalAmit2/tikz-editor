@@ -1,0 +1,361 @@
+// The right-hand panel in a diagram: the diagram's sizes and grid, the
+// selected cells' colour and size, the selected arrows' style (ends and line
+// laid out as in quiver: start | line | end), labels and placement.
+import { useRef } from "react";
+import { saveSelectionToLibrary } from "../library";
+import { FONT_SIZES, LINE_WIDTHS, type FontSize } from "../model/types";
+import type { Scene } from "../model/types";
+import { store, useStore } from "../store";
+import { K, Seg, Swatches } from "../ui/StylePanel";
+import { changeArrows, changeCells, deleteDiagSelection, editArrowLabel, newArrowStyle, setArrowStyle, setDiagram } from "./actions";
+import { LABEL_SLOTS, SIZE_PRESETS, round2, type DLine, type DTip, type DiagArrow, type Diagram, type LabelSlot } from "./model";
+
+const FONT_GLYPH = (i: number) => <span style={{ fontFamily: "Georgia, serif", fontSize: [9, 10.5, 12, 13.5, 15, 17, 19.5][i] }}>A</span>;
+
+export function DiagramPanel() {
+  const d = useStore((s) => s.scene.diagram)!;
+  const sel = useStore((s) => s.selection);
+  useStore((s) => s.style); // redraw when the new-arrow style changes
+  const ids = new Set(sel);
+  const cells = d.cells.filter((c) => ids.has(c.id));
+  const arrows = d.arrows.filter((a) => ids.has(a.id));
+  const nothing = cells.length === 0 && arrows.length === 0;
+  const st = arrows[0]?.style ?? newArrowStyle();
+  const title = nothing ? "Diagram" : [cells.length && `${cells.length} cell${cells.length > 1 ? "s" : ""}`, arrows.length && `${arrows.length} arrow${arrows.length > 1 ? "s" : ""}`].filter(Boolean).join(", ");
+  return (
+    <div data-testid="diagram-panel">
+      <div className="panel-title">{title}</div>
+
+      {nothing && <DiagramSection d={d} />}
+
+      {cells.length > 0 && (
+        <section>
+          <h4>Text colour</h4>
+          <Swatches testid="cell-swatches" value={cells[0].color ?? "black"} onPick={(c) => changeCells((x) => ({ ...x, color: c && c !== "black" ? c : undefined }))} />
+          <h4 style={{ marginTop: 10 }}>Size</h4>
+          <Seg<FontSize> value={cells[0].font ?? d.font} testid="cell-font" onPick={(f) => changeCells((x) => ({ ...x, font: f === d.font ? undefined : f }))} options={FONT_SIZES.map((f, i) => ({ v: f, label: FONT_GLYPH(i), title: f || "\\normalsize" }))} />
+          {cells.length === 1 && (
+            <button className="text-btn" style={{ marginTop: 8 }} onClick={() => store.set({ editingLabel: "cell:" + cells[0].id })} data-testid="edit-cell">
+              Edit <K k="↵" />
+            </button>
+          )}
+        </section>
+      )}
+
+      {(arrows.length > 0 || nothing) && (
+        <>
+          <section>
+            <h4>{nothing ? "New arrows" : "Stroke"}</h4>
+            <Swatches testid="arrow-swatches" value={st.color} onPick={(c) => setArrowStyle({ color: c ?? "black" })} />
+          </section>
+          <section>
+            <h4>Thickness</h4>
+            <div className="widths">
+              {LINE_WIDTHS.map((w, i) => (
+                <button key={w.name} className={Math.abs(st.width - w.pt) < 1e-9 ? "active" : ""} title={`${w.name} (${w.pt}pt) — key ${i + 1}`} onClick={() => setArrowStyle({ width: w.pt })}>
+                  <svg width="20" height="16"><line x1="2" x2="18" y1="8" y2="8" stroke="currentColor" strokeWidth={Math.max(0.6, w.pt * 2.2)} /></svg>
+                  <K k={`${i + 1}`} />
+                </button>
+              ))}
+            </div>
+          </section>
+          <section>
+            <h4>Arrow</h4>
+            <ArrowGrid start={st.start} end={st.end} line={st.line} />
+          </section>
+        </>
+      )}
+
+      {arrows.length === 1 && <LabelsSection a={arrows[0]} />}
+      {arrows.length > 0 && <PlacementSection a={arrows[0]} />}
+
+      {!nothing && (
+        <section className="panel-actions">
+          <button className="text-btn" onClick={saveSelectionToLibrary} title="Keep this in the library">
+            Add to library
+          </button>
+          <button className="text-btn danger" onClick={deleteDiagSelection}>
+            Delete <K k="⌫" />
+          </button>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** Grid, sizes and the page marks. */
+function DiagramSection({ d }: { d: Diagram }) {
+  const tw = useStore((s) => s.settings.textWidthCm);
+  const fi = Math.max(0, FONT_SIZES.indexOf(d.font));
+  return (
+    <section>
+      <Seg<Diagram["lattice"]> value={d.lattice} testid="lattice" onPick={(lattice) => setDiagram({ lattice })} options={[
+          { v: "square", label: "Square", title: "Square grid" },
+          { v: "hex", label: "Hexagonal", title: "Hexagonal lattice" },
+        ]} />
+      <div className="sliders">
+        <Slider label="Row sep" testid="row-sep" min={0.3} max={5} step={0.05} value={d.rowSep} show={`${d.rowSep.toFixed(2)} cm`} onChange={(v) => ({ ...d, rowSep: round2(v) })} />
+        <Slider label="Col sep" testid="col-sep" min={0.3} max={5} step={0.05} value={d.colSep} show={`${d.colSep.toFixed(2)} cm`} onChange={(v) => ({ ...d, colSep: round2(v) })} />
+        <Slider label="Text" testid="text-size" min={0} max={FONT_SIZES.length - 1} step={1} value={fi} show={(FONT_SIZES[fi] || "\\normalsize").slice(1)} onChange={(v) => ({ ...d, font: FONT_SIZES[Math.round(v)] })} />
+      </div>
+      <div className="presets-row" data-testid="size-presets">
+        {SIZE_PRESETS.map((p) => (
+          <button key={p.name} className="text-btn" title={`About ${p.across} empty cells across the text width`} onClick={() => setDiagram({ colSep: tw / p.across, rowSep: (tw / p.across) * 0.8, font: p.font })} data-testid={"preset-" + p.name.toLowerCase()}>
+            {p.name}
+          </button>
+        ))}
+      </div>
+      <label className="check-row" title="Lines at a third, half and the whole of the text height (Settings)">
+        <input type="checkbox" checked={d.heightMarks !== false} onChange={(e) => setDiagram({ heightMarks: e.target.checked })} data-testid="height-marks" />
+        <span>Text height marks</span>
+      </label>
+    </section>
+  );
+}
+
+let sliderBefore: Scene | null = null;
+
+/** A slider that previews while dragged and makes one undo step. `onChange`
+ *  gives the new diagram. */
+function Slider({ label, min, max, step, value, show, onChange, testid }: { label: string; min: number; max: number; step: number; value: number; show: string; onChange: (v: number) => Diagram; testid: string }) {
+  const end = () => {
+    const before = sliderBefore;
+    sliderBefore = null;
+    if (before && before !== store.get().scene) store.commit(store.get().scene, {}, before);
+  };
+  return (
+    <label className="slider-row">
+      <span className="slider-label">{label}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        data-testid={testid}
+        onChange={(e) => {
+          if (!sliderBefore) sliderBefore = store.get().scene;
+          store.preview({ ...store.get().scene, diagram: onChange(parseFloat(e.target.value)) });
+          store.set({ dirty: true });
+        }}
+        onPointerUp={end}
+        onKeyUp={end}
+        onBlur={end}
+      />
+      <span className="slider-value">{show}</span>
+    </label>
+  );
+}
+
+/** An arrow's slider (position, offset, curve): the selected arrows. */
+function ArrowSlider({ label, min, max, step, value, show, set, testid }: { label: string; min: number; max: number; step: number; value: number; show?: string; set: (a: DiagArrow, v: number) => DiagArrow; testid: string }) {
+  return (
+    <Slider
+      label={label}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      show={show ?? String(value)}
+      testid={testid}
+      onChange={(v) => {
+        const d = store.get().scene.diagram!;
+        const sel = new Set(store.get().selection);
+        return { ...d, arrows: d.arrows.map((a) => (sel.has(a.id) ? set(a, v) : a)) };
+      }}
+    />
+  );
+}
+
+function PlacementSection({ a }: { a: DiagArrow }) {
+  return (
+    <section>
+      <div className="sliders">
+        <ArrowSlider label="Position" testid="arrow-pos" min={0} max={100} step={1} value={a.pos} set={(x, v) => ({ ...x, pos: v })} />
+        <ArrowSlider label="Offset" testid="arrow-offset" min={-5} max={5} step={1} value={a.offset} set={(x, v) => ({ ...x, offset: v })} />
+        <ArrowSlider label="Curve" testid="arrow-curve" min={-5} max={5} step={1} value={a.curve} set={(x, v) => ({ ...x, curve: v })} />
+        <LengthSlider a={a} />
+      </div>
+    </section>
+  );
+}
+
+/** quiver's "length": the drawn part of the arrow, from–to (two handles). */
+function LengthSlider({ a }: { a: DiagArrow }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const one = (i: 0 | 1) => (
+    <ArrowRange
+      i={i}
+      value={a.shorten[i]}
+      set={(x, v) => {
+        const s: [number, number] = [...x.shorten];
+        s[i] = i === 0 ? Math.min(v, s[1] - 5) : Math.max(v, s[0] + 5);
+        return { ...x, shorten: s };
+      }}
+    />
+  );
+  return (
+    <label className="slider-row">
+      <span className="slider-label">Length</span>
+      <div className="dual-range" ref={ref}>
+        {one(0)}
+        {one(1)}
+      </div>
+      <span className="slider-value">
+        {a.shorten[0]}–{a.shorten[1]}
+      </span>
+    </label>
+  );
+}
+
+function ArrowRange({ i, value, set }: { i: 0 | 1; value: number; set: (a: DiagArrow, v: number) => DiagArrow }) {
+  const end = () => {
+    const before = sliderBefore;
+    sliderBefore = null;
+    if (before && before !== store.get().scene) store.commit(store.get().scene, {}, before);
+  };
+  return (
+    <input
+      type="range"
+      min={0}
+      max={100}
+      step={1}
+      value={value}
+      data-testid={i ? "arrow-length-end" : "arrow-length-start"}
+      onChange={(e) => {
+        if (!sliderBefore) sliderBefore = store.get().scene;
+        const d = store.get().scene.diagram!;
+        const sel = new Set(store.get().selection);
+        const v = parseFloat(e.target.value);
+        store.preview({ ...store.get().scene, diagram: { ...d, arrows: d.arrows.map((a) => (sel.has(a.id) ? set(a, v) : a)) } });
+        store.set({ dirty: true });
+      }}
+      onPointerUp={end}
+      onKeyUp={end}
+      onBlur={end}
+    />
+  );
+}
+
+const SLOT_NAME: Record<LabelSlot, string> = { left: "Left", mid: "Middle", right: "Right" };
+
+/** Labels on both sides and in the middle; each upright or along the arrow. */
+function LabelsSection({ a }: { a: DiagArrow }) {
+  const editing = useStore((s) => s.editingLabel);
+  return (
+    <section>
+      <h4>Labels</h4>
+      <div className="arrow-labels">
+        {LABEL_SLOTS.map((slot) => {
+          const l = a.labels[slot];
+          const on = editing === `lab:${a.id}:${slot}`;
+          return (
+            <div key={slot} className="arrow-label-row">
+              <span className="slot-name">{SLOT_NAME[slot]}</span>
+              <button className={"label-text" + (on ? " active" : "")} title="Write this label" onClick={() => editArrowLabel(a.id, slot)} data-testid={"label-" + slot}>
+                {l?.text ? <code>{l.text}</code> : <span className="muted">+</span>}
+              </button>
+              <Seg<boolean>
+                value={!!l?.along}
+                testid={"along-" + slot}
+                onPick={(along) => changeArrows((x) => (x.id === a.id ? { ...x, labels: { ...x.labels, [slot]: { text: x.labels[slot]?.text ?? "", along: along || undefined } } } : x))}
+                options={[
+                  { v: false, label: <AlongIcon along={false} />, title: "Upright" },
+                  { v: true, label: <AlongIcon along />, title: "Along the arrow" },
+                ]}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function AlongIcon({ along }: { along: boolean }) {
+  return (
+    <svg width="22" height="14" viewBox="0 0 22 14">
+      <path d={along ? "M2 12L20 4" : "M2 12h18"} stroke="currentColor" strokeWidth="1" opacity="0.5" />
+      <text x={along ? 8 : 8} y={along ? 6 : 9} fontSize="8" fontFamily="Georgia, serif" fontStyle="italic" fill="currentColor" transform={along ? "rotate(-24 11 6)" : undefined}>
+        f
+      </text>
+    </svg>
+  );
+}
+
+// ---------------------------------------------------------------- ends and line
+
+const TIPS: { v: DTip; title: string }[] = [
+  { v: "none", title: "Nothing" },
+  { v: "arrow", title: "An arrowhead" },
+  { v: "twohead", title: "Two heads (onto)" },
+  { v: "hook", title: "A hook (into)" },
+  { v: "bar", title: "A flat end (maps to)" },
+];
+
+const LINES: { v: DLine; title: string; k?: string }[] = [
+  { v: "solid", title: "Solid (_)" },
+  { v: "dashed", title: "Dashed (-)" },
+  { v: "dotted", title: "Dotted (.)" },
+  { v: "squiggly", title: "Squiggly" },
+  { v: "double", title: "Double (⇒)" },
+];
+
+/** quiver's layout: start tips | line | end tips. */
+function ArrowGrid({ start, end, line }: { start: DTip; end: DTip; line: DLine }) {
+  return (
+    <div className="arrow-grid" data-testid="arrow-grid">
+      <div className="col">
+        {TIPS.map((t) => (
+          <button key={t.v} className={start === t.v ? "active" : ""} title={`Start: ${t.title.toLowerCase()}`} onClick={() => setArrowStyle({ start: t.v })} data-testid={"dstart-" + t.v}>
+            <TipIcon kind={t.v} dir={-1} />
+          </button>
+        ))}
+      </div>
+      <div className="col mid">
+        {LINES.map((l) => (
+          <button key={l.v} className={line === l.v ? "active" : ""} title={l.title} onClick={() => setArrowStyle({ line: l.v })} data-testid={"dline-" + l.v}>
+            <LineIcon line={l.v} />
+          </button>
+        ))}
+      </div>
+      <div className="col">
+        {TIPS.map((t) => (
+          <button key={t.v} className={end === t.v ? "active" : ""} title={`End: ${t.title.toLowerCase()}`} onClick={() => setArrowStyle({ end: t.v })} data-testid={"dend-" + t.v}>
+            <TipIcon kind={t.v} dir={1} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Just the tip, no line: pointing right (dir 1, an end) or left (a start). */
+export function TipIcon({ kind, dir }: { kind: DTip | "dot"; dir: 1 | -1 }) {
+  const g = (d: string) => <path d={d} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />;
+  const head = (x: number) => g(`M${x - 4} 3.5Q${x - 1.2} 6.4 ${x} 8Q${x - 1.2} 9.6 ${x - 4} 12.5`);
+  let body: React.ReactNode = null;
+  if (kind === "none") body = <circle cx="10" cy="8" r="0.9" fill="currentColor" opacity="0.35" />;
+  if (kind === "arrow") body = head(12);
+  if (kind === "twohead") body = <>{head(10)}{head(14)}</>;
+  if (kind === "bar") body = g("M10 3v10");
+  if (kind === "hook") body = g("M10 3.5C6 3.5 6 9.5 10 9.5");
+  if (kind === "dot") body = <circle cx="10" cy="8" r="2.4" fill="currentColor" />;
+  return (
+    <svg width="20" height="16" viewBox="0 0 20 16">
+      <g transform={dir === -1 ? "translate(20,0) scale(-1,1)" : undefined}>{body}</g>
+    </svg>
+  );
+}
+
+function LineIcon({ line }: { line: DLine }) {
+  const y = 8;
+  if (line === "squiggly") return <svg width="44" height="16"><path d="M3 8q2-4 4 0t4 0 4 0 4 0 4 0 4 0 4 0 4 0 4 0 4 0" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>;
+  if (line === "double") return <svg width="44" height="16"><path d="M3 6.2h38M3 9.8h38" stroke="currentColor" strokeWidth="1.2" /></svg>;
+  const dash = line === "dashed" ? "5 4" : line === "dotted" ? "1.2 3.5" : undefined;
+  return (
+    <svg width="44" height="16">
+      <line x1="3" x2="41" y1={y} y2={y} stroke="currentColor" strokeWidth="1.4" strokeDasharray={dash} strokeLinecap={line === "dotted" ? "round" : undefined} />
+    </svg>
+  );
+}

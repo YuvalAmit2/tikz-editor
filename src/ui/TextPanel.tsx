@@ -9,6 +9,23 @@ import { installTyping } from "./typing";
 import { loadSnippets } from "./snippets";
 import { saveAndHide } from "../actions";
 import { DEFAULT_SNIPPET_FILE } from "../model/settings";
+import { finishEdit, parseTarget, targetText, withTargetText } from "../diagram/model";
+import { arrowLabel, cellLabel } from "../diagram/labels";
+
+/** The diagram text being edited (a cell or an arrow label), if any. */
+function diagTarget(id: string | null) {
+  const d = store.get().scene.diagram;
+  const t = d ? parseTarget(id) : null;
+  return d && t ? { d, t } : null;
+}
+
+/** The text of what's being edited (a figure label or diagram text). */
+function editText(id: string): string | null {
+  const dt = diagTarget(id);
+  if (dt) return targetText(dt.d, dt.t);
+  const o = store.objById(id) as LabelObj | undefined;
+  return o ? o.text : null;
+}
 
 /** Scene before the current edit session (for one undo step per edit). */
 let sessionBefore: Scene | null = null;
@@ -21,6 +38,14 @@ export function commitLabelEdit() {
   sessionBefore = null;
   const s = store.get();
   if (!id) return;
+  const dt = diagTarget(id);
+  if (dt) {
+    const d = finishEdit(dt.d, dt.t);
+    const scene = d === dt.d ? s.scene : { ...s.scene, diagram: d };
+    const sel = s.selection.filter((x) => d.cells.some((c) => c.id === x) || d.arrows.some((a) => a.id === x));
+    if (before && (before !== scene || scene !== s.scene)) store.commit(scene, { selection: sel }, before);
+    return;
+  }
   const o = store.objById(id) as LabelObj | undefined;
   if (o && o.text.trim() === "") {
     // Empty labels are removed.
@@ -34,7 +59,20 @@ export function TextPanel() {
   const host = useRef<HTMLDivElement>(null);
   const ed = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const editingLabel = useStore((s) => s.editingLabel);
-  const label = useStore((s) => (s.editingLabel ? (s.scene.objects.find((o) => o.id === s.editingLabel) as LabelObj | undefined) : undefined));
+  const figLabel = useStore((s) => (s.editingLabel && !s.scene.diagram ? (s.scene.objects.find((o) => o.id === s.editingLabel) as LabelObj | undefined) : undefined));
+  const dgm = useStore((s) => s.scene.diagram);
+  let label = figLabel;
+  const dt = dgm ? parseTarget(editingLabel) : null;
+  if (dt && dgm) {
+    if (dt.kind === "cell") {
+      const c = dgm.cells.find((x) => x.id === dt.id);
+      label = c ? cellLabel(dgm, c) : undefined;
+    } else {
+      const a = dgm.arrows.find((x) => x.id === dt.id);
+      label = a ? arrowLabel(dgm, a, dt.slot) : undefined;
+    }
+  }
+  const diag = useStore((s) => !!s.scene.diagram);
   useSyncExternalStore(labelStore.subscribe, labelStore.version);
 
   useEffect(() => {
@@ -101,8 +139,15 @@ export function TextPanel() {
     editor.onDidChangeModelContent(() => {
       const id = store.get().editingLabel;
       if (!id || editor.getOption(monaco.editor.EditorOption.readOnly)) return;
-      const o = store.objById(id) as LabelObj | undefined;
       const text = editor.getValue();
+      const dt = diagTarget(id);
+      if (dt) {
+        if (targetText(dt.d, dt.t) === text) return;
+        store.preview({ ...store.get().scene, diagram: withTargetText(dt.d, dt.t, text) });
+        store.set({ dirty: true });
+        return;
+      }
+      const o = store.objById(id) as LabelObj | undefined;
       if (!o || o.text === text) return;
       store.preview(store.withReplaced([{ ...o, text }]));
       store.set({ dirty: true });
@@ -119,13 +164,13 @@ export function TextPanel() {
       editor.setValue("");
       return;
     }
-    const o = store.objById(editingLabel) as LabelObj | undefined;
-    if (!o) return;
+    const text = editText(editingLabel);
+    if (text === null) return;
     sessionLabel = editingLabel;
     sessionBefore = store.get().scene;
     void loadSnippets(store.get().settings.snippetFile || DEFAULT_SNIPPET_FILE);
     editor.updateOptions({ readOnly: false });
-    if (editor.getValue() !== o.text) editor.setValue(o.text);
+    if (editor.getValue() !== text) editor.setValue(text);
     const model = editor.getModel()!;
     const end = model.getFullModelRange().getEndPosition();
     editor.setPosition(end);
@@ -144,7 +189,7 @@ export function TextPanel() {
     <div className={"textpanel" + (editingLabel ? " active" : "")} data-testid="text-panel">
       <div className="textpanel-head">
         <span className="title">Label</span>
-        {label && (
+        {label && !diag && (
           <span className="mode-seg" data-testid="mode-toggle" title={mode === "text-auto" ? "Text, because it contains $…$" : "Math or text (⌘T)"}>
             <button className={mode === "math" ? "active" : ""} disabled={mode === "text-auto"} onClick={() => mode !== "math" && toggleTextMode()} data-testid="mode-math">
               Math
@@ -163,6 +208,22 @@ export function TextPanel() {
         {!editingLabel && <span className="muted small">T to add one</span>}
       </div>
       <div className="monaco-host" ref={host} data-testid="label-editor" />
+      {diag && editingLabel && (
+        <div className="insert-btns">
+          {[
+            ["⋅", "\\cdot ", "\\cdot"],
+            ["↺", "\\circlearrowleft ", "Commutes: \\circlearrowleft"],
+          ].map(([sym, tex, title]) => (
+            <button key={sym} className="text-btn" title={title} data-testid={"insert-" + (sym === "⋅" ? "cdot" : "commutes")} onMouseDown={(e) => e.preventDefault()} onClick={() => {
+                const e = ed.current!;
+                e.focus();
+                e.trigger("keyboard", "type", { text: tex });
+              }}>
+              {sym}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -945,3 +945,27 @@ button {
 .sides-quick { margin-left: auto; }
 .sides-quick button { min-width: 24px; }
 .wave-freq { width: 100%; margin-top: 6px; }
+
+/* ---------- diagrams ---------- */
+.toolbar .mode-name { font-weight: 600; font-size: 13px; padding: 0 10px 0 4px; color: var(--accent); }
+.arrow-grid { display: grid; grid-template-columns: 34px 1fr 34px; gap: 4px; }
+.arrow-grid .col { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: white; }
+.arrow-grid .col button { border: none; border-bottom: 1px solid var(--line); background: transparent; height: 26px; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; color: inherit; }
+.arrow-grid .col button:last-child { border-bottom: none; }
+.arrow-grid .col button.active { background: var(--accent-soft); color: var(--accent); }
+.sliders { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.slider-row { display: grid; grid-template-columns: 58px 1fr 62px; align-items: center; gap: 6px; font-size: 12px; }
+.slider-row input[type="range"] { width: 100%; margin: 0; }
+.slider-value { text-align: right; color: var(--muted, #777); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+.dual-range { position: relative; height: 18px; }
+.dual-range input[type="range"] { position: absolute; left: 0; top: 0; pointer-events: none; background: transparent; }
+.dual-range input[type="range"]::-webkit-slider-thumb { pointer-events: auto; }
+.presets-row { display: flex; gap: 4px; margin: 8px 0 4px; }
+.presets-row .text-btn { flex: 1; }
+.arrow-labels { display: flex; flex-direction: column; gap: 4px; }
+.arrow-label-row { display: grid; grid-template-columns: 48px 1fr auto; gap: 6px; align-items: center; font-size: 12px; }
+.arrow-label-row .label-text { height: 26px; border: 1px solid var(--line); border-radius: 6px; background: white; cursor: text; text-align: left; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.arrow-label-row .label-text.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.textpanel { position: relative; }
+.insert-btns { position: absolute; right: 8px; bottom: 6px; display: flex; gap: 4px; z-index: 5; }
+.insert-btns .text-btn { min-width: 30px; font-size: 15px; padding: 2px 8px; }

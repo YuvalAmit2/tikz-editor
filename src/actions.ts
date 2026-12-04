@@ -8,6 +8,10 @@ import { placeLabel, spotAt } from "./model/labelPlace";
 import { componentAt, components, componentStyles, withPartStyle } from "./model/parts";
 import { sceneToPicture, sceneToTikz, tikzToScene } from "./tikz/export";
 import { cancelDraft, lastPick, selectionBox } from "./tools/controller";
+import { diagramBox, startDiagram } from "./diagram/actions";
+import { diagramToFile, diagramToPaste, fileToDiagram } from "./diagram/export";
+import { layoutOf } from "./diagram/labels";
+import { pageRegion } from "./ui/Canvas";
 import { askChoice, askText, store, TRUE_ZOOM, type PointLook, type ToolName } from "./store";
 import { normalAngle } from "./model/ticks";
 import { chainPoint } from "./model/trim";
@@ -215,6 +219,15 @@ export function zoomAt(factor: number, screen?: { x: number; y: number }, size?:
 export function zoomToFit(size: { w: number; h: number }) {
   let b: Box | null = null;
   for (const o of store.get().scene.objects) b = unionBox(b, o.type === "label" ? labelBox(o) : geomBox(o));
+  if (store.get().scene.diagram) {
+    // The diagram, or (empty) the top of the page region.
+    b = diagramBox();
+    if (!b) {
+      const r = pageRegion(store.get())!;
+      const w = store.get().settings.textWidthCm;
+      b = { minX: r.cx - w / 2, maxX: r.cx + w / 2, minY: r.top - w * 0.4, maxY: r.top };
+    }
+  }
   if (!b) return store.set({ view: { cx: 0, cy: 0, zoom: TRUE_ZOOM * 1.5 } });
   const w = Math.max(b.maxX - b.minX, 0.5);
   const h = Math.max(b.maxY - b.minY, 0.5);
@@ -230,7 +243,7 @@ async function askPath(kind: "save" | "open", def: string): Promise<string | nul
   if (isElectron) {
     return (await call<string | null>(kind === "save" ? "showSaveDialog" : "showOpenDialog", { defaultPath: def })) ?? null;
   }
-  return askText(kind === "save" ? "Save figure as" : "Open figure", { initial: def, label: "Path to a .tikz file", ok: kind === "save" ? "Save" : "Open" });
+  return askText(kind === "save" ? "Save figure as" : "Open figure", { initial: def, label: "Path to a .tikz or .diag file", ok: kind === "save" ? "Save" : "Open" });
 }
 
 /** ⌘Enter: save, then (in the app) hide the window and go back to the editor you came from. */
@@ -314,14 +327,17 @@ export async function closeWindow() {
 
 export async function save(saveAs = false) {
   const s = store.get();
+  const diag = s.scene.diagram;
+  const ext = diag ? ".diag" : ".tikz";
   let path = s.filePath;
   if (!path || saveAs) {
-    path = await askPath("save", s.filePath ?? "graphics/figure.tikz");
+    path = await askPath("save", s.filePath ?? (diag ? "graphics/diagram.diag" : "graphics/figure.tikz"));
     if (!path) return;
-    if (!path.endsWith(".tikz")) path += ".tikz";
+    if (!path.endsWith(ext)) path = path.replace(/\.(tikz|diag)$/, "") + ext;
   }
   try {
-    await call("writeFile", { path, content: sceneToTikz(store.get().scene) });
+    const d = store.get().scene.diagram;
+    await call("writeFile", { path, content: d ? diagramToFile(d, layoutOf(d)) : sceneToTikz(store.get().scene) });
     store.set({ filePath: path, dirty: false });
     store.flash(`Saved ${path}`);
   } catch (e) {
@@ -331,13 +347,26 @@ export async function save(saveAs = false) {
 
 export async function openPath(path: string) {
   const exists = await call<boolean>("fileExists", { path });
+  const isDiag = path.endsWith(".diag");
   if (!exists) {
     // A new figure that will be saved to this path.
     store.resetHistory();
     store.set({ scene: emptyScene(), filePath: path, dirty: false, selection: [], editingLabel: null, pointEdit: null, guideCx: 0 });
+    if (isDiag) {
+      startDiagram();
+      store.set({ filePath: path });
+    }
     return;
   }
   const text = await call<string>("readFile", { path });
+  if (isDiag) {
+    const d = fileToDiagram(text);
+    if (!d) return store.flash("That file wasn't made by TikZ Editor, so it can't be opened.");
+    startDiagram();
+    store.set({ scene: { version: 1, objects: [], diagram: d }, filePath: path, dirty: false });
+    requestAnimationFrame(() => zoomToFit(canvasSize()));
+    return;
+  }
   const scene = tikzToScene(text);
   if (!scene) {
     store.flash("That file wasn't made by TikZ Editor, so it can't be opened.");
@@ -356,8 +385,14 @@ export async function open() {
 
 /** ⌘N: a new figure, in a new tab. */
 export function newFigure() {
-  if (blankTab()) return;
+  if (blankTab() && !store.get().scene.diagram) return;
   newTab();
+}
+
+/** A new diagram (tikz-cd), in a new tab unless this one is blank. */
+export function newDiagram() {
+  if (!blankTab()) newTab();
+  startDiagram();
 }
 
 export async function saveSettings(settings: Settings) {
@@ -387,17 +422,21 @@ async function toClipboard(text: string, what: string) {
 export function copyTikzfigCommand() {
   const p = store.get().filePath;
   if (!p) return store.flash("Save the figure first");
-  const name = p.split(/[\\/]/).pop()!.replace(/\.tikz$/, "");
+  const name = p.split(/[\\/]/).pop()!.replace(/\.(tikz|diag)$/, "");
   void toClipboard(`\\tikzfig{${name}}`, `\\tikzfig{${name}}`);
 }
 
 /** A tikzpicture you can paste into a document as it is. */
 export function copyTikz() {
+  const d = store.get().scene.diagram;
+  if (d) return void toClipboard(diagramToPaste(d, layoutOf(d)), "a tikzcd (paste it into your document; needs tikz-cd)");
   void toClipboard(sceneToPicture(store.get().scene), "a tikzpicture (paste it into your document)");
 }
 
 /** What a .tikz file holds (for \\tikzfig; reopens in the editor). */
 export function copyTikzFile() {
+  const d = store.get().scene.diagram;
+  if (d) return void toClipboard(diagramToFile(d, layoutOf(d)), "the .diag file contents");
   void toClipboard(sceneToTikz(store.get().scene), "the .tikz file contents");
 }
 

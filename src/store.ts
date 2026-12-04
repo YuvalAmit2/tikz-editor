@@ -94,6 +94,12 @@ export interface AppState {
   activeTab: string;
   /** A question with a few answers (in-app: e.g. "Save changes?"). */
   choice: { title: string; message?: string; buttons: { label: string; value: string; primary?: boolean }[]; resolve: (v: string | null) => void } | null;
+  /** Diagrams: the cell under the mouse (and whether in its inner part). */
+  diagHover: { r: number; c: number; inner: boolean } | null;
+  /** Diagrams: an arrow being dragged out from a cell. */
+  diagDrag: { from: { r: number; c: number }; to: Vec; target: { r: number; c: number } | null } | null;
+  /** Diagrams: selected cells being dragged, by this many rows and columns. */
+  diagMove: { dr: number; dc: number; ok: boolean } | null;
 }
 
 /** A figure in a tab that isn't showing: what it keeps while another one is. */
@@ -111,7 +117,7 @@ export interface Doc {
 type Listener = () => void;
 
 /** What's cleared when another figure is shown. */
-const TAB_RESET: Partial<AppState> = { editingLabel: null, pointEdit: null, activeNode: null, preview: [], marquee: null, lasso: null, snap: null, pieceSel: null, pieceHover: null, menu: null, guides: [], insertHint: null };
+const TAB_RESET: Partial<AppState> = { editingLabel: null, pointEdit: null, activeNode: null, preview: [], marquee: null, lasso: null, snap: null, pieceSel: null, pieceHover: null, menu: null, guides: [], insertHint: null, diagHover: null, diagDrag: null, diagMove: null };
 
 class Store {
   state: AppState = {
@@ -157,6 +163,9 @@ class Store {
     tabs: ["t0"],
     activeTab: "t0",
     choice: null,
+    diagHover: null,
+    diagDrag: null,
+    diagMove: null,
   };
   private listeners = new Set<Listener>();
   private undoStack: Scene[] = [];

@@ -101,6 +101,11 @@ function Dialog({ initial }: { initial: Settings }) {
           <input type="number" step="0.1" value={s.textWidthCm} onChange={(e) => set("textWidthCm", parseFloat(e.target.value) || 15)} />
         </label>
         {bool("showTextWidthGuide", "Show the text-width guide on the canvas")}
+        <label className="row">
+          <span>Text height of your documents (cm)</span>
+          <input type="number" step="0.1" value={s.textHeightCm} onChange={(e) => set("textHeightCm", parseFloat(e.target.value) || 23.9)} data-testid="text-height" />
+        </label>
+        {bool("showHeightGuide", "Show ⅓, ½ and the whole text height")}
 
         <div className="modal-buttons">
           <button className="text-btn" onClick={close}>

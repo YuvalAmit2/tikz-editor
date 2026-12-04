@@ -9,9 +9,9 @@ app.setName("TikZ Editor");
 // Tests (and anyone who wants a separate profile) can choose the data folder.
 if (process.env.TIKZ_EDITOR_HOME) app.setPath("userData", process.env.TIKZ_EDITOR_HOME);
 
-/** A .tikz path passed on the command line (`tikz-editor graphics/torus.tikz`). */
+/** A .tikz or .diag path passed on the command line (`tikz-editor graphics/torus.tikz`). */
 function fileFromArgv(argv: string[], cwd: string): string | null {
-  const f = argv.slice(1).find((a) => a.endsWith(".tikz"));
+  const f = argv.slice(1).find((a) => a.endsWith(".tikz") || a.endsWith(".diag"));
   return f ? path.resolve(cwd, f) : null;
 }
 
@@ -107,7 +107,7 @@ if (!app.requestSingleInstanceLock()) {
       async showSaveDialog(defaultPath) {
         const r = await dialog.showSaveDialog(win!, {
           defaultPath,
-          filters: [{ name: "TikZ figure", extensions: ["tikz"] }],
+          filters: defaultPath?.endsWith(".diag") ? [{ name: "Diagram", extensions: ["diag"] }] : [{ name: "TikZ figure", extensions: ["tikz"] }],
         });
         return r.canceled ? null : (r.filePath ?? null);
       },
@@ -118,7 +118,7 @@ if (!app.requestSingleInstanceLock()) {
       async showOpenDialog() {
         const r = await dialog.showOpenDialog(win!, {
           properties: ["openFile"],
-          filters: [{ name: "TikZ figure", extensions: ["tikz"] }],
+          filters: [{ name: "TikZ figure or diagram", extensions: ["tikz", "diag"] }],
         });
         return r.canceled ? null : r.filePaths[0];
       },
