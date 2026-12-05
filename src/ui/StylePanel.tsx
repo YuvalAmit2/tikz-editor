@@ -215,7 +215,6 @@ function FigurePanel() {
   const points = objs.filter((o): o is Extract<Obj, { type: "point" }> => o.type === "point");
   const regulars = objs.filter((o): o is Extract<Obj, { type: "path" }> => o.type === "path" && !!o.regular);
   const ngonSides = useStore((s) => s.ngonSides);
-  const ngonBy = useStore((s) => s.ngonBy);
   const pointLook = useStore((s) => s.pointLook);
   const [fillBase, fillTint] = splitTint(st.fill);
   const curves = objs.filter((o) => o.type === "curve").length;
@@ -321,7 +320,6 @@ function FigurePanel() {
         <section>
           <h4>Sides</h4>
           <Sides n={regulars.length ? regulars[0].pts.length : ngonSides} />
-          <Seg<"vertex" | "edge"> value={ngonBy} testid="ngon-by" onPick={(v) => store.set({ ngonBy: v })} options={[{ v: "vertex", label: "Vertex", title: "Drag to a corner" }, { v: "edge", label: "Edge", title: "Drag to the middle of a side" }]} />
         </section>
       )}
 

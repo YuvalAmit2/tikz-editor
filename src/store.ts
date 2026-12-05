@@ -87,6 +87,8 @@ export interface AppState {
   /** Regular polygon tool: the drag ends at a corner or at the middle of a side. */
   ngonBy: "vertex" | "edge";
   pointMenu: boolean;
+  /** The regular polygon tool's menu: by a corner or by the middle of a side. */
+  ngonMenu: boolean;
   /** Sides of the next regular polygon. */
   ngonSides: number;
   /** Open figures (tabs), in order; the active one is in the fields above. */
@@ -159,6 +161,7 @@ class Store {
     pointLook: "dot",
     ngonBy: "vertex",
     pointMenu: false,
+    ngonMenu: false,
     ngonSides: 6,
     tabs: ["t0"],
     activeTab: "t0",

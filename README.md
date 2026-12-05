@@ -71,7 +71,7 @@ On a line of its own a figure is centred. Sizes scale the drawing only; labels k
 | | |
 |---|---|
 | Space (tap) | Select (the arrow beside it: a box or a lasso). Tab / ⇧Tab then picks the pieces of the selected object one by one |
-| L P B S R N E D T F X | Line (its menu, the arrow beside it: line or curly brace), Polyline, Curve, Sketch, Rectangle, Regular polygon (drag from the middle to a corner; ⇧: sitting on a side; sides in the style panel), Ellipse (⇧: circle), Dot (its menu: a dot, an upright or flat dash, or a dash across the line it's on), Text, Fill (paint bucket), Trim |
+| L P B S R N E D T F X | Line (its menu, the arrow beside it: line or curly brace), Polyline, Curve, Sketch, Rectangle, Regular polygon (its menu: drag from the middle to a corner or to the middle of a side; ⇧: sitting on a side; sides in the style panel), Ellipse (⇧: circle), Dot (its look in the style panel: a dot, an upright or flat dash, or a dash across the line it's on), Text, Fill (paint bucket), Trim |
 | - . _ | Dashed, dotted (again: solid), solid (also takes a wave off) |
 | G | Grid snapping on/off |
 | ⇧T | Label the selection (placed next to it, clear of other lines; next to the edge or the part of a line you clicked) |

@@ -160,8 +160,9 @@ test("regular polygon: drag to a corner or to the middle of a side", async ({ pa
   const v = await draw();
   expect(Math.hypot(v.pts[0].x, v.pts[0].y)).toBeCloseTo(1, 1); // the dragged point is a corner
   await page.evaluate(() => (window as any).__store.set({ selection: [] }));
-  await page.getByTestId("tool-ngon").click();
+  await page.getByTestId("ngon-kinds").click();
   await page.getByTestId("ngon-by-edge").click();
+  await expect(page.getByTestId("ngon-kind-menu")).toHaveCount(0);
   const e = await draw();
   const mid = { x: (e.pts[0].x + e.pts[1].x) / 2, y: (e.pts[0].y + e.pts[1].y) / 2 };
   expect(mid.x).toBeCloseTo(1, 1);

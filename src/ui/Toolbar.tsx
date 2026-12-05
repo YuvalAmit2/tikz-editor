@@ -16,7 +16,7 @@ export const TOOLS: { tool: ToolName; key: string; label: string; icon: React.Re
   { tool: "curve", key: "B", label: "Curve through points", icon: <I><path d="M3 15C5 4 9 4 10 10s5 6 7-5" /><circle cx="3" cy="15" r="1.2" fill="currentColor" /><circle cx="10" cy="10" r="1.2" fill="currentColor" /><circle cx="17" cy="5" r="1.2" fill="currentColor" /></I> },
   { tool: "sketch", key: "S", label: "Sketch (smooths your stroke)", icon: <I><path d="M13.2 2.8l3 3-8.4 8.4-3.6.6.6-3.6z" /><path d="M11.3 4.7l3 3" /><path d="M4.5 17.6c1.6-1.3 3 1.3 4.6 0s3-1.3 4.6 0" /></I> },
   { tool: "rect", key: "R", label: "Rectangle", icon: <I><rect x="3.5" y="5" width="13" height="10" /></I> },
-  { tool: "ngon", key: "N", label: "Regular polygon (drag from the middle to a corner; ⇧ sits it on a side; sides in the style panel)", icon: <I><path d="M10 3l6.1 3.5v7L10 17l-6.1-3.5v-7z" /></I> },
+  { tool: "ngon", key: "N", label: "Regular polygon (drag from the middle to a corner or to the middle of a side; ⇧ sits it on a side; sides in the style panel)", icon: <I><path d="M10 3l6.1 3.5v7L10 17l-6.1-3.5v-7z" /></I> },
   { tool: "ellipse", key: "E", label: "Ellipse (⇧ for a circle)", icon: <I><ellipse cx="10" cy="10" rx="7.5" ry="4.5" /></I> },
   { tool: "point", key: "D", label: "Point (dot)", icon: <I><circle cx="10" cy="10" r="2.5" fill="currentColor" /></I> },
   { tool: "text", key: "T", label: "Text / math label", icon: <I><path d="M5 5h10M10 5v11" /></I> },
@@ -56,6 +56,8 @@ export function Toolbar() {
             <LineSlot active={tool === "line"} k={toolKey(t)} />
           ) : t.tool === "select" ? (
             <SelectSlot active={tool === "select"} />
+          ) : t.tool === "ngon" ? (
+            <NgonSlot active={tool === "ngon"} k={toolKey(t)} />
           ) : t.tool === "point" ? (
             <PointSlot active={tool === "point"} k={toolKey(t)} />
           ) : (
@@ -227,6 +229,48 @@ function SelectSlot({ active }: { active: boolean }) {
               }}>
               <span className="kind-row">{x.icon}{x.label}</span>
               {x.kind === kind && <span className="pkey">✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+const HEX = "M10 3l6.1 3.5v7L10 17l-6.1-3.5v-7z";
+const NGON_KINDS: { by: "vertex" | "edge"; label: string; hint: string; icon: React.ReactNode }[] = [
+  { by: "vertex", label: "Vertex", hint: "drag to a corner", icon: <I><path d={HEX} /><path d="M10 10l6.1-3.5" strokeDasharray="1.6 1.4" /><circle cx="16.1" cy="6.5" r="1.3" fill="currentColor" stroke="none" /></I> },
+  { by: "edge", label: "Edge", hint: "drag to the middle of a side", icon: <I><path d={HEX} /><path d="M10 10h6.1" strokeDasharray="1.6 1.4" /><circle cx="16.1" cy="10" r="1.3" fill="currentColor" stroke="none" /></I> },
+];
+
+/** The regular polygon tool, with a menu (the arrow beside it, or a
+ *  right-click): the drag ends at a corner or at the middle of a side. */
+function NgonSlot({ active, k }: { active: boolean; k: string }) {
+  const by = useStore((s) => s.ngonBy);
+  const open = useStore((s) => s.ngonMenu);
+  const root = useRef<HTMLSpanElement>(null);
+  useCloseOutside(open, root, () => store.set({ ngonMenu: false }));
+  const cur = NGON_KINDS.find((x) => x.by === by)!;
+  return (
+    <span className="snap-slot line-slot" ref={root} onContextMenu={(e) => {
+        e.preventDefault();
+        store.set({ ngonMenu: !open });
+      }}>
+      <Btn k={k} active={active} title={`Regular polygon by ${cur.label.toLowerCase()}: ${cur.hint} (${k})`} testid="tool-ngon" onClick={() => setTool("ngon")}>
+        {cur.icon}
+      </Btn>
+      <button className="tool-caret" title="By a corner or by a side" data-testid="ngon-kinds" onClick={() => store.set({ ngonMenu: !open })}>
+        <svg width="7" height="5" viewBox="0 0 7 5"><path d="M.5 1l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.1" /></svg>
+      </button>
+      {open && (
+        <div className="context-menu snap-menu" data-testid="ngon-kind-menu">
+          {NGON_KINDS.map((x) => (
+            <button key={x.by} className={x.by === by ? "checked" : ""} data-testid={"ngon-by-" + x.by} title={x.hint} onClick={() => {
+                store.set({ ngonBy: x.by, ngonMenu: false });
+                setTool("ngon");
+              }}>
+              <span className="kind-row">{x.icon}{x.label}</span>
+              {x.by === by && <span className="pkey">✓</span>}
             </button>
           ))}
         </div>
