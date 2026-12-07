@@ -52,7 +52,7 @@ export function DiagramView({ d, z, view }: { d: Diagram; z: number; view: { min
   );
 }
 
-/** Dashed lines between cells (square lattice), or faint dots at the cells (hexagonal). */
+/** Dashed lines between cells: a square grid, or hexagons tiling the plane. */
 function CellGrid({ L, z, view }: { L: Layout; z: number; view: { minX: number; maxX: number; minY: number; maxY: number } }) {
   const d = L.d;
   const out: React.ReactElement[] = [];
@@ -71,15 +71,16 @@ function CellGrid({ L, z, view }: { L: Layout; z: number; view: { minX: number; 
       out.push(<line key={"r" + r} x1={view.minX} x2={view.maxX} y1={y} y2={y} {...st} />);
     }
   } else {
+    // Hexagons tiling the plane, one per cell. Each hexagon adds its upper
+    // left, top and right edges, so every edge is drawn once (the dashes line up).
+    let path = "";
     for (let r = r0; r <= r1; r++)
       for (let c = c0; c <= c1; c++) {
         if (((r + c) % 2 + 2) % 2) continue;
-        const R = L.inner(r, c);
-        const cx = (R.minX + R.maxX) / 2, cy = (R.minY + R.maxY) / 2;
-        const rr = Math.min(R.maxX - R.minX, R.maxY - R.minY) * 0.75;
-        const pts = Array.from({ length: 6 }, (_, k) => `${cx + rr * Math.cos((Math.PI / 3) * k + Math.PI / 6)},${cy + rr * Math.sin((Math.PI / 3) * k + Math.PI / 6)}`).join(" ");
-        out.push(<polygon key={r + "," + c} points={pts} fill="none" {...st} />);
+        const [t, ur, lr, , , ul] = L.hexCorners(r, c);
+        path += `M${ul.x},${ul.y}L${t.x},${t.y}L${ur.x},${ur.y}L${lr.x},${lr.y}`;
       }
+    out.push(<path key="hex" d={path} fill="none" {...st} />);
   }
   return <g pointerEvents="none" data-testid="diagram-grid">{out}</g>;
 }
@@ -90,7 +91,11 @@ function HoverCell({ L, d, r, c, inner, z }: { L: Layout; d: Diagram; r: number;
   const I = L.inner(r, c, cell);
   return (
     <g pointerEvents="none" data-testid="hover-cell">
-      <rect x={R.minX} y={R.minY} width={R.maxX - R.minX} height={R.maxY - R.minY} fill={!inner && cell ? "rgba(47,111,237,0.06)" : "rgba(0,0,0,0.025)"} />
+      {d.lattice === "hex" ? (
+        <polygon points={L.hexCorners(r, c).map((p) => `${p.x},${p.y}`).join(" ")} fill={!inner && cell ? "rgba(47,111,237,0.06)" : "rgba(0,0,0,0.025)"} />
+      ) : (
+        <rect x={R.minX} y={R.minY} width={R.maxX - R.minX} height={R.maxY - R.minY} fill={!inner && cell ? "rgba(47,111,237,0.06)" : "rgba(0,0,0,0.025)"} />
+      )}
       <rect x={I.minX} y={I.minY} width={I.maxX - I.minX} height={I.maxY - I.minY} rx={Math.min(I.maxX - I.minX, I.maxY - I.minY) / 2} fill={inner ? "rgba(47,111,237,0.08)" : "none"} stroke={inner ? SEL : "#b9bfc9"} strokeWidth={1 / z} strokeDasharray={`${3 / z} ${3 / z}`} />
     </g>
   );

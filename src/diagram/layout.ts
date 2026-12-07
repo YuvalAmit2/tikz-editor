@@ -150,11 +150,40 @@ export class Layout {
       else if (p.x > this.x(c) + this.cu(c) / 2) c++;
       else break;
     }
-    if (this.d.lattice === "hex" && ((r + c) % 2 + 2) % 2 !== 0) {
-      // The nearer of the two cells beside this half column.
-      c = Math.abs(p.x - this.x(c - 1)) < Math.abs(p.x - this.x(c + 1)) ? c - 1 : c + 1;
+    if (this.d.lattice === "hex") {
+      // The hexagon (as drawn, hexCorners) that holds p: one of the cells
+      // around this row band and half column.
+      const base = ((r + c) % 2 + 2) % 2 ? [[r, c - 1], [r, c + 1]] : [[r, c]];
+      const cands: [number, number][] = [];
+      for (const [r0, c0] of base) for (const [dr, dc] of [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1], [0, -2], [0, 2]]) cands.push([r0 + dr, c0 + dc]);
+      const hit = cands.find(([rr, cc]) => inPolygon(p, this.hexCorners(rr, cc)));
+      if (hit) [r, c] = hit;
+      else {
+        let best = Infinity;
+        for (const [rr, cc] of cands) {
+          const d2 = (p.x - this.x(cc)) ** 2 + (p.y - this.y(rr)) ** 2;
+          if (d2 < best) [best, r, c] = [d2, rr, cc];
+        }
+      }
     }
     return { r: r || 0, c: c || 0 }; // no -0
+  }
+
+  /** The hexagon of cell (r, c) on the hexagonal lattice: top, upper right,
+   *  lower right, bottom, lower left, upper left. Neighbouring hexagons share
+   *  their corners exactly, so together they tile the plane (regular
+   *  hexagons when the row height is √3/2 of the column width). */
+  hexCorners(r: number, c: number): Vec[] {
+    const x = this.x(c), y = this.y(r);
+    const up = this.y(r - 1) - y, dn = this.y(r + 1) - y;
+    return [
+      { x, y: y + (2 * up) / 3 },
+      { x: this.x(c + 1), y: y + up / 3 },
+      { x: this.x(c + 1), y: y + dn / 3 },
+      { x, y: y + (2 * dn) / 3 },
+      { x: this.x(c - 1), y: y + dn / 3 },
+      { x: this.x(c - 1), y: y + up / 3 },
+    ];
   }
 
   /** Half sizes of the box an arrow stops at. */
@@ -296,4 +325,13 @@ export function bezSlice(b: [Vec, Vec, Vec, Vec], t0: number, t1: number): [Vec,
   let right = t0 > 0 ? split(b, t0)[1] : b;
   if (t1 < 1) right = split(right, (t1 - t0) / (1 - t0 || 1))[0];
   return right;
+}
+
+function inPolygon(p: Vec, poly: Vec[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
 }

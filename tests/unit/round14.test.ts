@@ -86,3 +86,39 @@ describe("labels compile with a bare PATH (yalatex-editor opened from the Dock)"
     }
   }, 60_000);
 });
+
+describe("hexagonal lattice tiles the plane with hexagons", async () => {
+  const { Layout } = await import("../../src/diagram/layout");
+  const { emptyDiagram, setLattice } = await import("../../src/diagram/model");
+  const M = { cell: (c: { text: string }) => ({ w: 0.2 * c.text.length, h: 0.3 }), label: () => ({ w: 0.2, h: 0.2 }) };
+  const d = setLattice(emptyDiagram(14), "hex");
+  d.cells = [{ id: "a", r: 0, c: 0, text: "ABCDEF" }, { id: "b", r: 1, c: 1, text: "B" }];
+  const L = new Layout(d, M as any);
+  const key = (p: { x: number; y: number }) => `${p.x.toFixed(6)},${p.y.toFixed(6)}`;
+
+  it("neighbouring hexagons share corners (no gaps, no overlaps)", () => {
+    for (let r = -3; r <= 3; r++)
+      for (let c = -6; c <= 6; c++) {
+        if ((((r + c) % 2) + 2) % 2) continue;
+        const [t, ur, lr, b, ll, ul] = L.hexCorners(r, c).map(key);
+        const right = L.hexCorners(r, c + 2).map(key);
+        const below = L.hexCorners(r + 1, c + 1).map(key);
+        const above = L.hexCorners(r - 1, c + 1).map(key);
+        expect([right[5], right[4]]).toEqual([ur, lr]);
+        expect([below[5], below[0]]).toEqual([b, lr]);
+        expect([above[4], above[3]]).toEqual([t, ur]);
+        void ll; void ul;
+      }
+  });
+
+  it("the cell under a point is the hexagon that holds it", () => {
+    for (let r = -2; r <= 2; r++)
+      for (let c = -4; c <= 4; c++) {
+        if ((((r + c) % 2) + 2) % 2) continue;
+        const h = L.hexCorners(r, c);
+        const ctr = { x: L.x(c), y: L.y(r) };
+        // Points just inside each corner.
+        for (const p of h) expect(L.rcAt({ x: ctr.x + 0.95 * (p.x - ctr.x), y: ctr.y + 0.95 * (p.y - ctr.y) })).toEqual({ r, c });
+      }
+  });
+});

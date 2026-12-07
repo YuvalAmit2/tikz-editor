@@ -51,3 +51,8 @@ if (typeof window !== "undefined") (window as any).__diagCentre = (r: number, c:
   const d = store.get().scene.diagram;
   return d ? layoutOf(d).centre({ r, c }) : null;
 };
+// …and the top corner of a cell's hexagon (hexagonal lattice).
+if (typeof window !== "undefined") (window as any).__diagHex = (r: number, c: number) => {
+  const d = store.get().scene.diagram;
+  return d ? layoutOf(d).hexCorners(r, c)[0] : null;
+};
