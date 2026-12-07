@@ -194,3 +194,33 @@ test("lines light up under the mouse; a line under its label can be picked", asy
     expect((await store(page)).hoverObj).toBe("t");
   }
 });
+
+test("the text editor floats over the canvas: opening it doesn't move or shrink anything", async ({ page }) => {
+  await setup(page);
+  await page.evaluate(() => (window as any).__store.set({ view: { cx: 0, cy: 0, zoom: 80 } }));
+  const before = (await page.getByTestId("canvas").boundingBox())!;
+  const v0 = (await store(page)).view;
+  await page.keyboard.press("t");
+  await page.mouse.click(before.x + 300, before.y + 200);
+  await expect(page.getByTestId("text-panel")).toHaveClass(/active/);
+  await page.keyboard.type("x^2");
+  await page.waitForTimeout(300);
+  const after = (await page.getByTestId("canvas").boundingBox())!;
+  expect(after).toEqual(before);
+  expect((await store(page)).view).toEqual(v0);
+  // Over the canvas only: the side panel's bottom is not covered.
+  const tp = (await page.getByTestId("text-panel").boundingBox())!;
+  expect(tp.x + tp.width).toBeLessThanOrEqual(before.x + before.width + 1);
+  expect(tp.y).toBeLessThan(before.y + before.height);
+  await page.screenshot({ path: "test-results/round14-textpanel.png" });
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("text-panel")).not.toHaveClass(/active/);
+  // Diagram mode shares it.
+  await page.evaluate(() => (window as any).__store.commit({ version: 1, objects: [] }));
+  await page.getByTestId("new-diagram").click();
+  const db = (await page.getByTestId("canvas").boundingBox())!;
+  const p = await page.evaluate(() => (window as any).__diagCentre(0, 0));
+  await page.mouse.dblclick(...(await scr(page, p.x, p.y)));
+  await expect(page.getByTestId("text-panel")).toHaveClass(/active/);
+  expect((await page.getByTestId("canvas").boundingBox())!).toEqual(db);
+});

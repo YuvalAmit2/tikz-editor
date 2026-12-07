@@ -186,6 +186,9 @@ export function TextPanel() {
   const mode = !label ? null : label.textMode ? "text" : auto ? "text-auto" : "math";
 
   return (
+    // The bar keeps its place at the bottom; opened, the editor floats up over
+    // the bottom of the canvas (the canvas keeps its size). Shared by figures and diagrams.
+    <div className="textpanel-slot">
     <div className={"textpanel" + (editingLabel ? " active" : "")} data-testid="text-panel">
       <div className="textpanel-head">
         <span className="title">Label</span>
@@ -224,6 +227,7 @@ export function TextPanel() {
           ))}
         </div>
       )}
+    </div>
     </div>
   );
 }

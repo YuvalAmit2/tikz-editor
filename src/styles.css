@@ -309,7 +309,19 @@ button {
 }
 
 /* ---------- text panel ---------- */
+.textpanel-slot {
+  height: 36px;
+  flex: none;
+  position: relative;
+  background: var(--chrome);
+  border-top: 1px solid var(--line);
+}
 .textpanel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
   height: 36px;
   transition: height 0.12s ease-out;
   border-top: 1px solid var(--line);
@@ -655,8 +667,13 @@ button {
   color: var(--accent);
 }
 
+/* Opened: over the bottom of the canvas only (not the side panel). */
 .textpanel.active {
   height: 116px;
+  right: 237px;
+  border-right: 1px solid var(--line);
+  border-top-right-radius: 8px;
+  box-shadow: 0 -6px 18px rgba(20, 24, 31, 0.10);
 }
 .textpanel:not(.active) .monaco-host {
   visibility: hidden;
@@ -966,7 +983,7 @@ button {
 .arrow-label-row { display: grid; grid-template-columns: 48px 1fr auto; gap: 6px; align-items: center; font-size: 12px; }
 .arrow-label-row .label-text { height: 26px; border: 1px solid var(--line); border-radius: 6px; background: white; cursor: text; text-align: left; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .arrow-label-row .label-text.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.textpanel { position: relative; }
+/* .textpanel is absolutely placed (see .textpanel-slot); the insert buttons sit in it. */
 .insert-btns { position: absolute; right: 8px; bottom: 6px; display: flex; gap: 4px; z-index: 5; }
 .insert-btns .text-btn { min-width: 30px; font-size: 15px; padding: 2px 8px; }
 .ends-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 6px; }
