@@ -19,13 +19,104 @@ export interface Platform {
   capture?: () => Promise<Buffer | null>;
 }
 
+/** The one data folder (settings, library, label cache) for every way the
+ *  editor runs: the app, `vite` dev mode and yalatex-editor's embedded copy.
+ *  It's the Electron app's own userData folder ("TikZ Editor"). */
 export function defaultDataDir(): string {
   if (process.env.TIKZ_EDITOR_HOME) return process.env.TIKZ_EDITOR_HOME;
-  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "tikz-editor");
-  return path.join(os.homedir(), ".config", "tikz-editor");
+  return path.join(appDataRoot(), "TikZ Editor");
 }
 
-export function createApi(platform: Platform) {
+/** The folder dev mode and the embedded copy used before 2026-12-07. */
+export function legacyDataDir(): string {
+  return path.join(appDataRoot(), "tikz-editor");
+}
+
+function appDataRoot(): string {
+  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support");
+  return process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
+}
+
+/** Bring library items and settings from an older data folder into `dir`.
+ *  Nothing is deleted or overwritten: an item whose file name is taken (with
+ *  other content) comes in under a new name, and settings only fill in keys
+ *  `dir` doesn't have. Old files already brought in (listed in
+ *  `.merged.json`) aren't brought in again, so deleting one stays deleted. */
+export async function mergeDataDir(dir: string, oldDir: string): Promise<{ items: string[]; settings: string[] }> {
+  const done = { items: [] as string[], settings: [] as string[] };
+  if (path.resolve(dir) === path.resolve(oldDir)) return done;
+  const readJson = async (f: string) => JSON.parse(await fs.readFile(f, "utf8"));
+  const markerPath = path.join(dir, ".merged.json");
+  const marker: { items: string[]; settings: boolean } = await readJson(markerPath).catch(() => ({ items: [], settings: false }));
+  marker.items ??= [];
+
+  // Settings: keys the new folder doesn't have yet (once).
+  const oldSettings = await readJson(path.join(oldDir, "settings.json")).catch(() => null);
+  if (oldSettings && typeof oldSettings === "object" && !marker.settings) {
+    const cur = await readJson(path.join(dir, "settings.json")).catch(() => null);
+    const next = { ...(cur && typeof cur === "object" ? cur : {}) };
+    for (const [k, v] of Object.entries(oldSettings)) if (!(k in next)) { next[k] = v; done.settings.push(k); }
+    if (done.settings.length) {
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(path.join(dir, "settings.json"), JSON.stringify(next, null, 2) + "\n");
+    }
+    marker.settings = true;
+  }
+
+  // Library items (the default library folders only).
+  const oldLib = path.join(oldDir, "library");
+  const newLib = path.join(dir, "library");
+  const files = (await fs.readdir(oldLib).catch(() => [] as string[])).filter((f) => f.endsWith(".json") && !f.startsWith("."));
+  const added: string[] = [];
+  for (const f of files) {
+    if (marker.items.includes(f)) continue;
+    const text = await fs.readFile(path.join(oldLib, f), "utf8").catch(() => null);
+    if (text == null) continue;
+    await fs.mkdir(newLib, { recursive: true });
+    let target = f;
+    for (let n = 2; ; n++) {
+      const existing = await fs.readFile(path.join(newLib, target), "utf8").catch(() => null);
+      if (existing == null) {
+        let out = text;
+        if (target !== f) {
+          // Same name, other figure: keep both, with " (n)" on the newcomer.
+          try { const item = JSON.parse(text); item.name = `${item.name ?? f.slice(0, -5)} (${n - 1})`; out = JSON.stringify(item, null, 1) + "\n"; } catch { /* keep as is */ }
+        }
+        await fs.writeFile(path.join(newLib, target), out, { flag: "wx" });
+        added.push(target);
+        done.items.push(f);
+        break;
+      }
+      if (existing === text) break; // already there
+      target = `${f.slice(0, -5)} (${n}).json`;
+    }
+    marker.items.push(f);
+  }
+  // Keep the old order for what came in, after the new folder's own order.
+  if (added.length) {
+    const oldOrder: string[] = await readJson(path.join(oldLib, ".order.json")).catch(() => []);
+    const newOrderPath = path.join(newLib, ".order.json");
+    const newOrder: string[] | null = await readJson(newOrderPath).catch(() => null);
+    if (Array.isArray(newOrder) && Array.isArray(oldOrder)) {
+      const extra = oldOrder.filter((f) => added.includes(f) && !newOrder.includes(f));
+      if (extra.length) await fs.writeFile(newOrderPath, JSON.stringify([...newOrder, ...extra], null, 1) + "\n");
+    } else if (!newOrder && Array.isArray(oldOrder) && oldOrder.length) {
+      await fs.writeFile(newOrderPath, JSON.stringify(oldOrder.filter((f) => added.includes(f)), null, 1) + "\n", { flag: "wx" }).catch(() => {});
+    }
+  }
+  if (oldSettings || files.length) {
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(markerPath, JSON.stringify(marker, null, 1) + "\n");
+  }
+  return done;
+}
+
+export function createApi(platform: Platform & { legacyDirs?: string[] }) {
+  // The real data folder also takes in what the old one had (see mergeDataDir).
+  const legacy = platform.legacyDirs ?? (path.resolve(platform.dataDir) === path.resolve(defaultDataDir()) && !process.env.TIKZ_EDITOR_HOME ? [legacyDataDir()] : []);
+  let ready: Promise<unknown> | null = legacy.length
+    ? (async () => { for (const d of legacy) await mergeDataDir(platform.dataDir, d).catch((e) => console.error("tikz-editor: merging", d, e)); })()
+    : null;
   const compiler = new LabelCompiler(path.join(platform.dataDir, "cache"));
   const settingsPath = path.join(platform.dataDir, "settings.json");
 
@@ -179,6 +270,7 @@ export function createApi(platform: Platform) {
   return async function handle(method: string, params: unknown): Promise<unknown> {
     const h = handlers[method];
     if (!h) throw new Error(`Unknown API method: ${method}`);
+    if (ready) { await ready; ready = null; }
     return h(params ?? {});
   };
 }

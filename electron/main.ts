@@ -2,12 +2,13 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions } from "electron";
 import path from "node:path";
 import { execFile } from "node:child_process";
-import { createApi } from "../server/api.ts";
+import { createApi, defaultDataDir } from "../server/api.ts";
 
 const devUrl = process.env.VITE_DEV_SERVER_URL;
 app.setName("TikZ Editor");
-// Tests (and anyone who wants a separate profile) can choose the data folder.
-if (process.env.TIKZ_EDITOR_HOME) app.setPath("userData", process.env.TIKZ_EDITOR_HOME);
+// One data folder for the app, dev mode and yalatex-editor's embedded copy
+// (defaultDataDir: "TikZ Editor"; tests can choose another with TIKZ_EDITOR_HOME).
+app.setPath("userData", defaultDataDir());
 // Opened from the Dock or another app (yalatex-editor), the PATH is the bare
 // system one, without TeX: every text label would fail to compile.
 {
@@ -109,7 +110,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     const handle = createApi({
-      dataDir: app.getPath("userData"),
+      dataDir: defaultDataDir(),
       startupFile: fileFromArgv(process.argv, process.cwd()),
       async showSaveDialog(defaultPath) {
         const r = await dialog.showSaveDialog(win!, {
