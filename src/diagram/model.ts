@@ -34,7 +34,7 @@ export interface DiagLabel {
 export interface ArrowStyle {
   /** xcolor expression for the arrow and its labels. */
   color: string;
-  /** Line width in pt (0.4: tikz-cd's own). */
+  /** Line width in pt (0.4: tikz-cd's own; new arrows 0.6, thickness 4). */
   width: number;
   line: DLine;
   start: DTip;
@@ -72,7 +72,7 @@ export interface Diagram {
   arrows: DiagArrow[];
 }
 
-export const DEFAULT_ARROW_STYLE: ArrowStyle = { color: "black", width: 0.4, line: "solid", start: "none", end: "arrow" };
+export const DEFAULT_ARROW_STYLE: ArrowStyle = { color: "black", width: 0.6, line: "solid", start: "none", end: "arrow" };
 
 /** About seven empty cells across the text width. */
 export function emptyDiagram(textWidthCm = 15.9): Diagram {

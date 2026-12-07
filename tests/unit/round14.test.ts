@@ -218,3 +218,22 @@ describe("fills follow the objects around them (Live Paint)", async () => {
     expect([...(back.objects[0] as any).fillOf.ids].sort()).toEqual(["a", "b", "c"]);
   });
 });
+
+describe("thickness 4 out of the box", async () => {
+  const { DEFAULT_ARROW_STYLE, emptyDiagram, newArrow } = await import("../../src/diagram/model");
+  const { LINE_WIDTHS } = await import("../../src/model/types");
+  const { diagramToFile, fileToDiagram } = await import("../../src/diagram/export");
+  const { Layout } = await import("../../src/diagram/layout");
+  it("new diagram arrows are thickness 4; old files keep theirs", () => {
+    expect(DEFAULT_ARROW_STYLE.width).toBe(LINE_WIDTHS[3].pt);
+    expect(newArrow("a", "b").style.width).toBe(0.6);
+    const d = { ...emptyDiagram(14), cells: [{ id: "a", r: 0, c: 0, text: "A" }, { id: "b", r: 0, c: 1, text: "B" }] };
+    const old = { ...d, arrows: [{ ...newArrow("a", "b"), style: { ...DEFAULT_ARROW_STYLE, width: 0.4 } }] };
+    const M = { cell: () => ({ w: 0.2, h: 0.3 }), label: () => ({ w: 0.2, h: 0.2 }) };
+    const text = diagramToFile(old, new Layout(old, M as any));
+    expect(text).not.toContain("line width");
+    expect(fileToDiagram(text)!.arrows[0].style.width).toBe(0.4);
+    const fresh = { ...d, arrows: [newArrow("a", "b")] };
+    expect(diagramToFile(fresh, new Layout(fresh, M as any))).toContain("line width=0.6pt");
+  });
+});
