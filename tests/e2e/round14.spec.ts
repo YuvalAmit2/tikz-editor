@@ -101,3 +101,60 @@ test("fill: a region between circles follows them; filling again recolours in fr
   expect(s.scene.objects.find((o: any) => o.id === f.id).style.fill).toBe("red!40");
   await page.screenshot({ path: "test-results/round14-fill-3.png" });
 });
+
+test("Diagram / Figure switches this document in place (same tab, same file), both ways", async ({ page }) => {
+  await setup(page);
+  const dir = mkdtempSync(path.join(os.tmpdir(), "mode-e2e-"));
+  const file = path.join(dir, "fig.tikz");
+  await page.evaluate((f) => (window as any).__store.set({ filePath: f }), file);
+  // Empty figure → diagram: no question, same tab and file.
+  await page.getByTestId("new-diagram").click();
+  let s = await store(page);
+  expect(s.scene.diagram).toBeTruthy();
+  expect(s.tabs).toHaveLength(1);
+  expect(s.filePath).toBe(file);
+  // A cell, saved into the .tikz file.
+  await page.mouse.dblclick(...(await (async () => { const p = await page.evaluate(() => (window as any).__diagCentre(0, 0)); return scr(page, p.x, p.y); })()));
+  await page.keyboard.type("A");
+  await page.keyboard.press("Escape");
+  await page.mouse.dblclick(...(await (async () => { const p = await page.evaluate(() => (window as any).__diagCentre(0, 1)); return scr(page, p.x, p.y); })()));
+  await page.keyboard.type("B");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    const s = (window as any).__store;
+    const d = s.get().scene.diagram;
+    const [a, b] = d.cells;
+    s.commit({ ...s.get().scene, diagram: { ...d, arrows: [{ id: "x", from: a.id, to: b.id, style: { color: "black", width: 0.4, line: "solid", start: "none", end: "arrow" }, labels: { left: { text: "f" } }, pos: 50, offset: 0, curve: 0, shorten: [0, 100] }] } });
+  });
+  await page.keyboard.press("Meta+s");
+  await page.waitForTimeout(500);
+  expect(readFileSync(file, "utf8")).toContain("%tikz-editor-diagram ");
+  await page.screenshot({ path: "test-results/round14-mode-diagram.png" });
+  // Diagram → figure: asks (not empty), then text and a line with an arrowhead.
+  await page.getByTestId("to-figure").click();
+  await page.getByRole("button", { name: "Make a figure" }).click();
+  s = await store(page);
+  expect(s.scene.diagram).toBeFalsy();
+  expect(s.tabs).toHaveLength(1);
+  const types = s.scene.objects.map((o: any) => o.type).sort();
+  expect(types).toEqual(["label", "label", "label", "path"]);
+  expect(s.scene.objects.find((o: any) => o.type === "path").style.arrowEnd).toBe(true);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: "test-results/round14-mode-figure.png" });
+  // ⌘Z: the diagram again.
+  await page.keyboard.press("Meta+z");
+  expect((await store(page)).scene.diagram.cells).toHaveLength(2);
+  await page.keyboard.press("Meta+Shift+z");
+  // Figure → diagram again: text in cells and the arrow come back, the arrow label is left out (asked).
+  await page.getByTestId("new-diagram").click();
+  await page.getByRole("button", { name: "Make a diagram" }).click();
+  s = await store(page);
+  expect(s.scene.diagram.cells.map((c: any) => c.text).sort()).toEqual(["A", "B"]);
+  expect(s.scene.diagram.arrows).toHaveLength(1);
+  // Reopening the .tikz file that holds a diagram opens a diagram.
+  writeFileSync(path.join(dir, "copy.tikz"), readFileSync(file, "utf8"));
+  await page.evaluate(() => (window as any).__store.set({ dirty: false }));
+  await page.evaluate((f) => (window as any).__openPath(f), path.join(dir, "copy.tikz"));
+  s = await store(page);
+  expect(s.scene.diagram.cells).toHaveLength(2);
+});

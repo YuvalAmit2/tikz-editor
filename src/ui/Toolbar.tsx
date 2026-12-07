@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { copyTikz, newDiagram, flipH, flipV, newFigure, open, rotate90, save, setSnapKind, setTool } from "../actions";
+import { copyTikz, switchMode, flipH, flipV, newFigure, open, rotate90, save, setSnapKind, setTool } from "../actions";
 import { store, useStore, type PointLook, type ToolName } from "../store";
 
 /** An icon: every line is 1.25 wide. */
@@ -96,7 +96,11 @@ export function Toolbar() {
       <div className="spacer" />
       <div className="group files">
         <button className="text-btn" title="New figure (⌘N)" onClick={newFigure} data-testid="new-figure">New</button>
-        <button className="text-btn" title="New commutative diagram (tikz-cd)" onClick={newDiagram} data-testid="new-diagram">Diagram</button>
+        {diag ? (
+          <button className="text-btn" title="Turn this diagram into a figure (same file)" onClick={() => void switchMode()} data-testid="to-figure">Figure</button>
+        ) : (
+          <button className="text-btn" title="Turn this figure into a commutative diagram (tikz-cd; same file)" onClick={() => void switchMode()} data-testid="new-diagram">Diagram</button>
+        )}
         <button className="text-btn" title="Open (⌘O)" onClick={open}>Open</button>
         <button className="text-btn primary" title="Save (⌘S)" onClick={() => save()}>Save</button>
         <button className="text-btn" title="Copy a tikzpicture to paste into your document" data-testid="copy-tikz" onClick={copyTikz}>Copy</button>

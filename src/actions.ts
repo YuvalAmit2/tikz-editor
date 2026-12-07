@@ -9,7 +9,8 @@ import { componentAt, components, componentStyles, withPartStyle } from "./model
 import { sceneToPicture, sceneToTikz, tikzToScene } from "./tikz/export";
 import { cancelDraft, lastPick, selectionBox } from "./tools/controller";
 import { diagramBox, startDiagram } from "./diagram/actions";
-import { diagramToFile, diagramToPaste, fileToDiagram } from "./diagram/export";
+import { DIAG_MARKER, diagramToFile, diagramToPaste, fileToDiagram } from "./diagram/export";
+import { diagramToFigure, figureToDiagram } from "./diagram/convert";
 import { layoutOf } from "./diagram/labels";
 import { pageRegion } from "./ui/Canvas";
 import { askChoice, askText, store, TRUE_ZOOM, type PointLook, type ToolName } from "./store";
@@ -359,7 +360,10 @@ export async function openPath(path: string) {
     return;
   }
   const text = await call<string>("readFile", { path });
-  if (isDiag) {
+  // What's in the file decides (a figure can be turned into a diagram and
+  // kept in its .tikz file, and the other way round).
+  const holdsDiagram = text.includes(DIAG_MARKER) || (isDiag && !text.includes("%tikz-editor-scene "));
+  if (holdsDiagram) {
     const d = fileToDiagram(text);
     if (!d) return store.flash("That file wasn't made by TikZ Editor, so it can't be opened.");
     startDiagram();
@@ -393,6 +397,39 @@ export function newFigure() {
 export function newDiagram() {
   if (!blankTab()) newTab();
   startDiagram();
+}
+
+/** The Diagram / Figure button: this document becomes a diagram (or a
+ *  figure again), in the same tab and file. What doesn't carry over is
+ *  asked about first; ⌘Z goes back. */
+export async function switchMode() {
+  cancelDraft();
+  const s = store.get();
+  const d = s.scene.diagram;
+  if (d) {
+    const empty = !d.cells.some((c) => c.text.trim()) && !d.arrows.length;
+    if (!empty) {
+      const a = await askChoice("Turn the diagram into a figure?", "Its cells become text and its arrows become lines. It won't be a tikz-cd diagram any more (⌘Z goes back).", [
+        { label: "Cancel", value: "cancel" },
+        { label: "Make a figure", value: "ok", primary: true },
+      ]);
+      if (a !== "ok") return;
+    }
+    const objects = empty ? [] : diagramToFigure(d, layoutOf(d));
+    store.commit({ version: 1, objects }, { selection: [], tool: "select", editingLabel: null, pointEdit: null, diagHover: null, diagDrag: null, diagMove: null });
+    return;
+  }
+  const { d: nd, dropped } = figureToDiagram(s.scene.objects, s.settings.textWidthCm);
+  if (dropped) {
+    const a = await askChoice("Turn the figure into a diagram?", `A diagram holds only text in cells and arrows between them: ${dropped === 1 ? "1 object" : `${dropped} objects`} will be left out (⌘Z brings ${dropped === 1 ? "it" : "them"} back).`, [
+      { label: "Cancel", value: "cancel" },
+      { label: "Make a diagram", value: "ok", primary: true },
+    ]);
+    if (a !== "ok") return;
+  }
+  const wasEmpty = !s.scene.objects.length;
+  store.commit({ version: 1, objects: [], diagram: nd }, { selection: [], editingLabel: null, pointEdit: null });
+  if (wasEmpty) store.set({ view: { cx: nd.colSep * 1.5, cy: -nd.rowSep, zoom: TRUE_ZOOM * 1.5 } });
 }
 
 export async function saveSettings(settings: Settings) {
