@@ -67,6 +67,8 @@ export interface AppState {
   insertHint: { x: number; y: number } | null;
   /** Mouse cursor while over a handle. */
   hoverCursor: string | null;
+  /** The object a click would pick (select tool, mouse over it): highlighted. */
+  hoverObj: string | null;
   /** Pieces of the selected object picked in the panel (style changes go to
    *  them only), by a point on each (chain parameter). */
   pieceSel: { id: string; ats: number[] } | null;
@@ -119,7 +121,7 @@ export interface Doc {
 type Listener = () => void;
 
 /** What's cleared when another figure is shown. */
-const TAB_RESET: Partial<AppState> = { editingLabel: null, pointEdit: null, activeNode: null, preview: [], marquee: null, lasso: null, snap: null, pieceSel: null, pieceHover: null, menu: null, guides: [], insertHint: null, diagHover: null, diagDrag: null, diagMove: null };
+const TAB_RESET: Partial<AppState> = { hoverObj: null, editingLabel: null, pointEdit: null, activeNode: null, preview: [], marquee: null, lasso: null, snap: null, pieceSel: null, pieceHover: null, menu: null, guides: [], insertHint: null, diagHover: null, diagDrag: null, diagMove: null };
 
 class Store {
   state: AppState = {
@@ -151,6 +153,7 @@ class Store {
     guideCx: 0,
     insertHint: null,
     hoverCursor: null,
+    hoverObj: null,
     pieceSel: null,
     pieceHover: null,
     menu: null,

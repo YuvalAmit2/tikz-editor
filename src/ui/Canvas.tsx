@@ -9,6 +9,7 @@ import { markStep, styledMarks } from "../model/marks";
 import { strokeRuns } from "../model/height";
 import { waved } from "../model/wave";
 import { curvePathD, curveSegments } from "../model/curve";
+import { ObjHover } from "./HoverBand";
 import { componentPieces, piecesSvgD } from "../model/parts";
 import {
   editTargets,
@@ -123,7 +124,7 @@ export function Canvas() {
           e.preventDefault();
           onContextMenu(ev(e), { x: e.clientX, y: e.clientY });
         }}
-        onPointerLeave={() => store.set({ cursor: null, insertHint: null, diagHover: null })}
+        onPointerLeave={() => store.set({ cursor: null, insertHint: null, diagHover: null, hoverObj: null })}
       >
         {s.settings.showGrid && !s.scene.diagram && <Grid size={size} z={z} tx={tx} ty={ty} grid={s.settings.gridSize} />}
         {(s.settings.showTextWidthGuide || s.scene.diagram) && <TextWidthGuide size={size} z={z} tx={tx} widthCm={s.settings.textWidthCm} cx={s.scene.diagram ? pageRegion(s)?.cx : undefined} />}
@@ -141,6 +142,10 @@ export function Canvas() {
           {s.preview.map((o) => (
             <ObjView key={o.id} o={o} z={z} />
           ))}
+          {s.tool === "select" && s.hoverObj && !selected.has(s.hoverObj) && !s.marquee && !s.lasso && (() => {
+            const o = s.scene.objects.find((x) => x.id === s.hoverObj);
+            return o ? <ObjHover o={o} z={z} /> : null;
+          })()}
           {s.scene.objects
             .filter((o) => selected.has(o.id))
             .map((o) => (

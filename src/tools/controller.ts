@@ -288,7 +288,9 @@ function handleAt(e: PEvent): Handle | null {
   return best;
 }
 
+/** How near (screen pixels) a click must be to a line to pick it. */
 const HIT_PX = 10;
+const LABEL_INSIDE_PX = 2.5;
 
 function objectAt(p: Vec): Obj | null {
   const { scene, view } = store.get();
@@ -304,7 +306,12 @@ function objectAt(p: Vec): Obj | null {
   // Topmost first; a closer hit wins only when clearly closer.
   for (let i = scene.objects.length - 1; i >= 0; i--) {
     const o = scene.objects[i];
-    const d = hitDistance(o, p, lbox);
+    let d = hitDistance(o, p, lbox);
+    // Text: inside its box counts as a little way off, so a line passing
+    // right under the mouse (an arrow under its label) can still be picked.
+    if (o.type === "label" && d === 0) d = LABEL_INSIDE_PX / view.zoom;
+    // Measured from the edge of a thick line, not its middle.
+    else if (d > 0 && o.style.stroke && o.type !== "point" && o.type !== "label") d = Math.max(1e-9, d - ptToCm(o.style.width) / 2);
     if (d === 0 && insideFill(o, p)) {
       // Inside a fill: a line above it, near the mouse, still wins.
       if (best) break;
@@ -602,6 +609,7 @@ function paintBucket(p: Vec) {
 // ---------------------------------------------------------------- events
 
 export function onPointerDown(e: PEvent) {
+  if (store.get().hoverObj) store.set({ hoverObj: null });
   const s = store.get();
   if (e.button === 1 || spaceDown) {
     if (spaceDown) spaceUsed = true;
@@ -1030,6 +1038,9 @@ export function onPointerMove(e: PEvent) {
     if (hint || s.insertHint) store.set({ insertHint: hint });
     const cur = handleCursor(h);
     if (cur !== s.hoverCursor) store.set({ hoverCursor: cur });
+    // What a click would pick, highlighted (not over a handle).
+    const ho = h || s.pointEdit ? null : (objectAt(e.world)?.id ?? null);
+    if (ho !== s.hoverObj) store.set({ hoverObj: ho });
   }
 }
 

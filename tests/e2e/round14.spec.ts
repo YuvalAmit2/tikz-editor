@@ -158,3 +158,39 @@ test("Diagram / Figure switches this document in place (same tab, same file), bo
   s = await store(page);
   expect(s.scene.diagram.cells).toHaveLength(2);
 });
+
+test("lines light up under the mouse; a line under its label can be picked", async ({ page }) => {
+  await setup(page);
+  await page.evaluate(() => {
+    const s = (window as any).__store;
+    const st = { stroke: "black", width: 0.6, dash: "solid", fill: null, arrowStart: false, arrowEnd: true };
+    s.commit({ version: 1, objects: [
+      { id: "l", type: "path", style: st, pts: [{ x: 0, y: 0 }, { x: 3, y: 0 }], closed: false },
+      { id: "c", type: "curve", style: { ...st, arrowEnd: false }, nodes: [{ p: { x: 0, y: -2 }, mode: "smooth" }, { p: { x: 1.5, y: -1 }, mode: "smooth" }, { p: { x: 3, y: -2 }, mode: "smooth" }], closed: false },
+      { id: "t", type: "label", style: st, p: { x: 1.5, y: 0.05 }, text: "f", textMode: false, anchor: "center", font: "" },
+    ] }, { selection: [] });
+    s.set({ view: { cx: 1.5, cy: -1, zoom: 80 }, tool: "select" });
+  });
+  await page.waitForTimeout(1500); // the label compiles
+  // 7 px off the curve: highlighted, and a click picks it.
+  const [cx, cy] = await scr(page, 1.5, -1);
+  await page.mouse.move(cx, cy - 7);
+  await expect(page.getByTestId("hover-band")).toHaveCount(1);
+  expect((await store(page)).hoverObj).toBe("c");
+  await page.screenshot({ path: "test-results/round14-hover-curve.png", clip: { x: cx - 200, y: cy - 150, width: 400, height: 260 } });
+  await page.mouse.click(cx, cy - 7);
+  expect((await store(page)).selection).toEqual(["c"]);
+  // Away from everything: no band.
+  await page.mouse.move(cx + 300, cy + 200);
+  await expect(page.getByTestId("hover-band")).toHaveCount(0);
+  // The arrow right under its label "f": the arrow (the label is picked on its text away from the line).
+  const [lx, ly] = await scr(page, 1.5, 0);
+  await page.mouse.move(lx + 1, ly);
+  expect((await store(page)).hoverObj).toBe("l");
+  await page.screenshot({ path: "test-results/round14-hover-arrow.png", clip: { x: lx - 200, y: ly - 100, width: 400, height: 200 } });
+  const box = await page.evaluate(() => (window as any).__labelBox((window as any).__store.get().scene.objects[2]));
+  if (box) {
+    await page.mouse.move(...(await scr(page, 1.5, box.maxY - 0.01)));
+    expect((await store(page)).hoverObj).toBe("t");
+  }
+});
