@@ -583,6 +583,7 @@ function Sides({ n }: { n: number }) {
 }
 
 function objTitle(o: Obj): string {
+  if ((o.type === "path" || o.type === "curve") && o.fillOf) return "Fill";
   switch (o.type) {
     case "path":
       if (o.regular && o.closed) return `Regular ${NGON_NAMES[o.pts.length] ?? `${o.pts.length}-gon`}`;

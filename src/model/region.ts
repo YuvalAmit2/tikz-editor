@@ -53,6 +53,8 @@ export interface Region {
   holes?: Piece[][];
   /** The region is exactly the inside of this closed object. */
   whole?: string;
+  /** The objects whose lines bound it (holes included). */
+  ids: string[];
 }
 
 export function regionAt(objects: Obj[], p: Vec): Region | null {
@@ -178,6 +180,7 @@ export function regionAt(objects: Obj[], p: Vec): Region | null {
   const touched = new Set(live.filter((e) => usedEdges.has(e)).map((e) => comp.get(e)));
   const outline = sample(result);
   const holes: Piece[][] = [];
+  const holeObjs: string[][] = [];
   const holePolys: Vec[][] = [];
   const byComp = new Map<number, Edge[]>();
   for (const e of live) {
@@ -196,13 +199,16 @@ export function regionAt(objects: Obj[], p: Vec): Region | null {
     const w = walk(es, from);
     if (!w || w.area >= 0) continue;
     holes.push(w.pieces);
+    holeObjs.push([...new Set(es.map((e) => e.obj))]);
     holePolys.push(sample(w.pieces));
   }
   // A shape inside a hole isn't a hole of this region.
-  const keep = holes.filter((_, k) => !holePolys.some((q, j) => j !== k && inside(holePolys[k][0], q)));
+  const keepK = holes.map((_, k) => k).filter((k) => !holePolys.some((q, j) => j !== k && inside(holePolys[k][0], q)));
+  const keep = keepK.map((k) => holes[k]);
 
   const objs = new Set(used.map((x) => x.e.obj));
-  const whole = (id: string) => (keep.length ? { pieces: result, holes: keep } : { pieces: result, whole: id });
+  const ids = [...new Set([...objs, ...keepK.flatMap((k) => holeObjs[k])])];
+  const whole = (id: string): Region => (keep.length ? { pieces: result, holes: keep, ids } : { pieces: result, whole: id, ids });
   if (used.length === 1 && used[0].e.whole) return whole(used[0].e.obj);
   if (objs.size === 1) {
     const id = [...objs][0];
@@ -211,7 +217,7 @@ export function regionAt(objects: Obj[], p: Vec): Region | null {
     const all = live.filter((e) => e.obj === id).length === used.length && o && (o.type === "ellipse" || ((o.type === "path" || o.type === "curve") && o.closed));
     if (all) return whole(id);
   }
-  return keep.length ? { pieces: result, holes: keep } : { pieces: result };
+  return keep.length ? { pieces: result, holes: keep, ids } : { pieces: result, ids };
 }
 
 /** A line lying entirely on another (a triangle's side drawn again for its
@@ -347,7 +353,7 @@ function walk(live: Edge[], p: Vec): { pieces: Piece[]; used: H[]; area: number 
 }
 
 /** Points along pieces (a polygon for inside tests and areas). */
-function sample(ps: Piece[]): Vec[] {
+export function sample(ps: Piece[]): Vec[] {
   const out: Vec[] = [];
   for (const pc of ps) {
     const steps = pc.line ? 1 : 16;
@@ -356,7 +362,7 @@ function sample(ps: Piece[]): Vec[] {
   return out;
 }
 
-function inside(q: Vec, poly: Vec[]): boolean {
+export function inside(q: Vec, poly: Vec[]): boolean {
   let c = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i];

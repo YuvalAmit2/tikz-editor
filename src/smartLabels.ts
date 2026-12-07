@@ -4,6 +4,7 @@ import { getLabel, labelBox, labelInkSize, labelStore, nodePointForInk } from ".
 import { labelCrossesLines, placeLabel, spotAt } from "./model/labelPlace";
 import type { LabelObj, Obj, Scene, Vec } from "./model/types";
 import { store } from "./store";
+import { followFills } from "./model/fills";
 
 function update() {
   const s = store.get();
@@ -126,7 +127,8 @@ export function followLabels(scene: Scene, prev: Scene | null, final: boolean): 
 }
 
 export function initSmartLabels() {
-  store.sceneHook = followLabels;
+  // Fills follow the objects around them; then labels follow their objects.
+  store.sceneHook = (scene, prev, final) => followLabels(followFills(scene, prev, final, store.get().scene), prev, final);
   labelStore.subscribe(update);
   store.subscribe(() => {
     // Editing finished: the label may already be compiled.

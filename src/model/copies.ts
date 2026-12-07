@@ -1,5 +1,5 @@
 // Copies of objects (duplicate, paste, library insert).
-import { transformObj, type Affine } from "./geometry";
+import { applyAffine, transformObj, type Affine } from "./geometry";
 import { newId, type Obj } from "./types";
 
 /** Copies of `objs` moved by `m`, with new ids. Copied groups become new
@@ -18,6 +18,11 @@ export function freshCopies(objs: Obj[], m: Affine): Obj[] {
       const cr = c.cross.filter((i) => ids.has(i)).map((i) => ids.get(i)!);
       if (cr.length) c.cross = cr;
       else delete c.cross;
+    }
+    // A fill copied with the objects around it follows the copies; without them it's a plain shape.
+    if ((c.type === "path" || c.type === "curve") && c.fillOf) {
+      if (c.fillOf.ids.every((i) => ids.has(i))) c.fillOf = { at: applyAffine(m, c.fillOf.at), ids: c.fillOf.ids.map((i) => ids.get(i)!) };
+      else delete c.fillOf;
     }
     if (c.type === "label") {
       const remap = (list: string[] | undefined) => (list && list.length && list.every((i) => ids.has(i)) ? list.map((i) => ids.get(i)!) : undefined);

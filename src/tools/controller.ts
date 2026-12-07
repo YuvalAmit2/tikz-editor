@@ -17,11 +17,12 @@ import {
 import { buildSnapIndex, snap, visibleGrid, type SnapIndex, type SnapResult } from "../model/snap";
 import { boxGuides, pointGuides, type GuideCtx } from "../model/guides";
 import { attachedIds, withAttached } from "../model/attach";
-import { DEFAULT_STYLE, newId, type CurveNode, type CurveObj, type EllipseObj, type Obj, type PathObj, type Scene, type Vec } from "../model/types";
+import { newId, type CurveNode, type CurveObj, type EllipseObj, type Obj, type PathObj, type Scene, type Vec } from "../model/types";
 import { nodeHandles, sampleCurve } from "../model/curve";
 import { processStroke } from "../model/sketch";
-import { piecesToObj, trimAt, type Piece } from "../model/trim";
+import { trimAt, type Piece } from "../model/trim";
 import { regionAt } from "../model/region";
+import { fillIndex, linkedFill, sameFill } from "../model/fills";
 import { components } from "../model/parts";
 import { hostAt, ngonPts, normalAngle } from "../model/ticks";
 import { closestOnSegment, distToSegment as distToSeg, pathSegments, ptToCm, rotationAbout } from "../model/geometry";
@@ -569,31 +570,33 @@ function finishErase(pts: Vec[]) {
 
 // ---------------------------------------------------------------- paint bucket
 
-/** Fill the region around p: a closed shape gets its fill set; a region
- *  made by several lines becomes a new filled shape behind them. */
+/** Fill the region around p (model/fills.ts): a closed shape gets its own
+ *  fill set; a region between several objects gets a fill that follows them;
+ *  filling a region that's already filled recolours that fill in place. */
 function paintBucket(p: Vec) {
   const s = store.get();
   const fill = s.style.fill ?? (s.style.stroke && s.style.stroke !== "black" ? `${s.style.stroke}!30` : "gray!30");
+  const pattern = s.style.pattern ?? null;
   const r = regionAt(s.scene.objects, p);
   if (!r) return store.flash("No closed region here");
   // Back to Select afterwards, like the other tools (Settings).
   const after = s.settings.returnToSelect ? { tool: "select" as const } : {};
   if (r.whole) {
     const o = store.objById(r.whole)!;
-    store.commit(store.withReplaced([{ ...o, style: { ...o.style, fill, pattern: s.style.pattern ?? null } } as Obj]), { selection: [o.id], ...after });
+    store.commit(store.withReplaced([{ ...o, style: { ...o.style, fill, pattern } } as Obj]), { selection: [o.id], ...after });
     return;
   }
-  const closedShape = (pieces: Piece[]): PathObj | CurveObj => {
-    const shape = piecesToObj(pieces, { id: "", type: "path", style: { ...DEFAULT_STYLE, stroke: null, fill, pattern: s.style.pattern ?? null }, pts: [], closed: false } as Obj)!;
-    if (shape.type === "path") return { ...shape, pts: shape.pts.slice(0, -1), closed: true };
-    const c = shape as CurveObj;
-    const last = c.nodes[c.nodes.length - 1];
-    return { ...c, nodes: c.nodes.slice(0, -1).map((n, i) => (i === 0 ? { ...n, hin: last.hin } : n)), closed: true };
-  };
-  const outer = closedShape(r.pieces);
-  const closed: Obj = r.holes?.length ? { ...outer, holes: r.holes.map(closedShape) } : outer;
-  // Behind everything, so the lines around it stay on top.
-  store.commit({ ...s.scene, objects: [closed, ...s.scene.objects] }, { selection: [closed.id], ...after });
+  const same = sameFill(s.scene.objects, r, p);
+  if (same) {
+    // Already filled: a new colour for that fill (now following its objects, if it didn't).
+    const next = same.fillOf ? same : { ...linkedFill(r, p, { fill, pattern }, same.id), style: same.style };
+    store.commit(store.withReplaced([{ ...next, style: { ...same.style, fill, pattern } } as Obj]), { selection: [same.id], ...after });
+    return;
+  }
+  const f = linkedFill(r, p, { fill, pattern }, newId());
+  const objects = [...s.scene.objects];
+  objects.splice(fillIndex(objects, r, p), 0, f);
+  store.commit({ ...s.scene, objects }, { selection: [f.id], ...after });
 }
 
 // ---------------------------------------------------------------- events

@@ -122,3 +122,99 @@ describe("hexagonal lattice tiles the plane with hexagons", async () => {
       }
   });
 });
+
+describe("fills follow the objects around them (Live Paint)", async () => {
+  const { regionAt } = await import("../../src/model/region");
+  const { followFills, linkedFill, fillIndex, sameFill, outlineOf, polyArea } = await import("../../src/model/fills");
+  const { freshCopies } = await import("../../src/model/copies");
+  const { sceneToTikz, tikzToScene } = await import("../../src/tikz/export");
+  const { DEFAULT_STYLE } = await import("../../src/model/types");
+  type Obj = import("../../src/model/types").Obj;
+  const circle = (id: string, x: number, y: number, r = 1.2): Obj => ({ id, type: "ellipse", style: { ...DEFAULT_STYLE }, c: { x, y }, rx: r, ry: r, rot: 0 });
+  // Three circles; the middle region between them (the screenshots).
+  const three = () => [circle("a", 0, 0.7), circle("b", -0.6, -0.35), circle("c", 0.6, -0.35)];
+  const middle = { x: 0, y: 0 };
+
+  it("a fill between three circles is linked to them and redone when one moves", () => {
+    const objs = three();
+    const r = regionAt(objs, middle)!;
+    expect(r.whole).toBeUndefined();
+    expect(r.ids.sort()).toEqual(["a", "b", "c"]);
+    const f = linkedFill(r, middle, { fill: "red!30" }, "f");
+    const scene = { version: 1 as const, objects: [f, ...objs] };
+    const before = polyArea(outlineOf(f)!);
+    // Move circle c to the right: the middle (inside all three) gets smaller.
+    const moved = { ...scene, objects: scene.objects.map((o) => (o.id === "c" ? { ...(o as any), c: { x: 1.0, y: -0.35 } } : o)) };
+    const next = followFills(moved, scene, true);
+    const nf = next.objects.find((o) => o.id === "f")!;
+    const after = polyArea(outlineOf(nf)!);
+    expect(after).toBeLessThan(before * 0.9);
+    // Exactly the region the bucket would find there now.
+    const fresh = regionAt(moved.objects.filter((o) => o.id !== "f"), (nf as any).fillOf.at)!;
+    expect(after).toBeCloseTo(polyArea(outlineOf(linkedFill(fresh, middle, { fill: "red!30" }, "x"))!), 3);
+    expect(nf.style.fill).toBe("red!30");
+    // Many small steps (a drag) keep tracking it.
+    let cur = next;
+    for (let k = 1; k <= 10; k++) {
+      const step = { ...cur, objects: cur.objects.map((o) => (o.id === "a" ? { ...(o as any), c: { x: 0.03 * k, y: 0.7 + 0.03 * k } } : o)) };
+      cur = followFills(step, cur, false);
+    }
+    const g = cur.objects.find((o) => o.id === "f") as any;
+    expect(regionAt(cur.objects.filter((o) => o.id !== "f"), g.fillOf.at)!.ids.sort()).toEqual(["a", "b", "c"]);
+  });
+
+  it("the gap between three overlapping circles (the screenshot) follows a moved circle", () => {
+    const s3 = Math.sqrt(3);
+    const objs = [circle("a", 0, 1.9 / s3, 1), circle("b", -0.95, -1.9 / (2 * s3), 1), circle("c", 0.95, -1.9 / (2 * s3), 1)];
+    const r = regionAt(objs, middle)!;
+    expect(r.ids.sort()).toEqual(["a", "b", "c"]);
+    const f = linkedFill(r, middle, { fill: "green!30" }, "f");
+    const scene = { version: 1 as const, objects: [f, ...objs] };
+    const a0 = polyArea(outlineOf(f)!);
+    let cur: typeof scene = scene;
+    for (let k = 1; k <= 8; k++) {
+      const step = { ...cur, objects: cur.objects.map((o) => (o.id === "a" ? { ...(o as any), c: { x: 0, y: 1.9 / s3 - 0.01 * k } } : o)) };
+      cur = followFills(step, cur, k === 8) as typeof scene;
+    }
+    const nf = cur.objects.find((o) => o.id === "f") as any;
+    expect(polyArea(outlineOf(nf)!)).toBeLessThan(a0 * 0.9);
+    expect(regionAt(cur.objects.filter((o) => o.id !== "f"), nf.fillOf.at)!.ids.sort()).toEqual(["a", "b", "c"]);
+  });
+
+  it("a fill moved by hand comes loose; copies follow copies", () => {
+    const objs = three();
+    const f = linkedFill(regionAt(objs, middle)!, middle, { fill: "blue!30" }, "f");
+    const scene = { version: 1 as const, objects: [f, ...objs] };
+    const dragged = { ...scene, objects: scene.objects.map((o) => (o.id === "f" ? { ...(o as any), pts: (o as any).pts?.map((p: any) => ({ x: p.x + 1, y: p.y })), nodes: (o as any).nodes?.map((n: any) => ({ ...n, p: { x: n.p.x + 1, y: n.p.y } })) } : o)) };
+    const n = followFills(dragged, scene, true);
+    expect((n.objects.find((o) => o.id === "f") as any).fillOf).toBeUndefined();
+    const copies = freshCopies(scene.objects, { a: 1, b: 0, c: 0, d: 1, e: 5, f: 0 });
+    const cf = copies[0] as any;
+    expect([...cf.fillOf.ids].sort()).toEqual(copies.slice(1).map((o) => o.id).sort());
+    expect(cf.fillOf.at.x).toBeGreaterThan(4);
+    expect((freshCopies([f], { a: 1, b: 0, c: 0, d: 1, e: 5, f: 0 })[0] as any).fillOf).toBeUndefined();
+  });
+
+  it("goes in front of fills it would hide behind; filling again finds the same fill", () => {
+    const objs = three();
+    objs[0] = { ...objs[0], style: { ...objs[0].style, fill: "yellow" } }; // circle a filled
+    const r = regionAt(objs, middle)!;
+    expect(fillIndex(objs, r, middle)).toBe(1); // above a, below b and c
+    const plain = three();
+    expect(fillIndex(plain, regionAt(plain, middle)!, middle)).toBe(0);
+    const f = linkedFill(r, middle, { fill: "red!30" }, "f");
+    expect(sameFill([f, ...objs], r, middle)?.id).toBe("f");
+    // A region of a different size there isn't the same fill.
+    const r2 = regionAt(objs, { x: 0, y: 1.5 })!;
+    expect(sameFill([f, ...objs], r2, { x: 0, y: 1.5 })).toBeNull();
+  });
+
+  it("saves as a plain filled path and loads back linked", () => {
+    const objs = three();
+    const f = linkedFill(regionAt(objs, middle)!, middle, { fill: "red!30" }, "f");
+    const text = sceneToTikz({ version: 1, objects: [f, ...objs] });
+    expect(text).toMatch(/\\path\[fill=red!30\]/);
+    const back = tikzToScene(text)!;
+    expect([...(back.objects[0] as any).fillOf.ids].sort()).toEqual(["a", "b", "c"]);
+  });
+});

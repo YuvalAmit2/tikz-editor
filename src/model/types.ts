@@ -139,6 +139,10 @@ export interface PathObj extends Base {
   closed: boolean;
   /** Holes in the fill (a filled ring, a disc with punctures). */
   holes?: (PathObj | CurveObj)[];
+  /** Made with the fill tool between several objects (model/fills.ts): a
+   *  point inside the region and the objects around it. It's worked out
+   *  again when they change. */
+  fillOf?: { at: Vec; ids: string[] };
   /** Made as a regular polygon: its number of sides can be changed. */
   regular?: boolean;
   /** Text written along the line (open paths; see CurveObj.text). */
@@ -224,6 +228,7 @@ export interface CurveObj extends Base {
   closed: boolean;
   /** Holes in the fill (see PathObj). */
   holes?: (PathObj | CurveObj)[];
+  fillOf?: PathObj["fillOf"];
   /** Text written along the curve instead of a line (TikZ "text along path"). */
   text?: string;
   textFont?: FontSize;

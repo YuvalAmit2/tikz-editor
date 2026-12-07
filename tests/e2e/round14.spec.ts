@@ -43,3 +43,61 @@ test("hexagonal lattice: hexagons tile the canvas, and the hovered cell is a hex
   expect(await page.evaluate(() => (window as any).__store.get().diagHover)).toMatchObject({ r: 0, c: 0 });
   await page.screenshot({ path: "test-results/round14-hex.png" });
 });
+
+const S3 = Math.sqrt(3);
+async function threeCircles(page: Page) {
+  await page.evaluate((s3) => {
+    const s = (window as any).__store;
+    const st = { stroke: "black", width: 0.4, dash: "solid", fill: null, arrowStart: false, arrowEnd: false };
+    const c = (id: string, x: number, y: number) => ({ id, type: "ellipse", style: st, c: { x, y }, rx: 1, ry: 1, rot: 0 });
+    s.commit({ version: 1, objects: [c("a", 0, 1.9 / s3), c("b", -0.95, -1.9 / (2 * s3)), c("c", 0.95, -1.9 / (2 * s3)), c("d", 3.2, 0)] }, { selection: [] });
+    s.set({ view: { cx: 0, cy: 0, zoom: 120 } });
+  }, S3);
+}
+
+test("fill: a region between circles follows them; filling again recolours in front", async ({ page }) => {
+  await setup(page);
+  await threeCircles(page);
+  await page.evaluate(() => (window as any).__store.set({ tool: "fill", style: { ...(window as any).__store.get().style, fill: "red!40" } }));
+  await page.mouse.click(...(await scr(page, 0, 0)));
+  let s = await store(page);
+  expect(s.scene.objects).toHaveLength(5);
+  const f = s.scene.objects.find((o: any) => o.fillOf);
+  expect(f.style.fill).toBe("red!40");
+  expect(s.scene.objects.indexOf(f)).toBe(0);
+  await page.screenshot({ path: "test-results/round14-fill-1.png" });
+
+  // Drag circle a down a little (by its outline): the fill follows.
+  await page.evaluate(() => (window as any).__store.set({ tool: "select", selection: [] }));
+  const top = 1.9 / S3 + 1;
+  await page.mouse.move(...(await scr(page, 0, top)));
+  await page.mouse.down();
+  for (let k = 1; k <= 6; k++) await page.mouse.move(...(await scr(page, 0, top - 0.02 * k)));
+  await page.mouse.up();
+  s = await store(page);
+  const a = s.scene.objects.find((o: any) => o.id === "a");
+  expect(a.c.y).toBeLessThan(1.9 / S3 - 0.05);
+  const f2 = s.scene.objects.find((o: any) => o.id === f.id);
+  const ys = (o: any) => (o.pts ?? o.nodes.map((n: any) => n.p)).map((p: any) => p.y);
+  expect(Math.max(...ys(f2))).toBeLessThan(Math.max(...ys(f)) - 0.05);
+  await page.screenshot({ path: "test-results/round14-fill-2.png" });
+
+  // Fill it again in another colour: the same fill changes colour (no new shape).
+  await page.evaluate(() => (window as any).__store.set({ tool: "fill", style: { ...(window as any).__store.get().style, fill: "blue!40" } }));
+  await page.mouse.click(...(await scr(page, 0, 0)));
+  s = await store(page);
+  expect(s.scene.objects).toHaveLength(5);
+  expect(s.scene.objects.find((o: any) => o.id === f.id).style.fill).toBe("blue!40");
+  // Inside a circle on its own: that circle's own fill (no new shape).
+  await page.evaluate(() => (window as any).__store.set({ tool: "fill" }));
+  await page.mouse.click(...(await scr(page, 3.2, 0)));
+  s = await store(page);
+  expect(s.scene.objects).toHaveLength(5);
+  expect(s.scene.objects.find((o: any) => o.id === "d").style.fill).toBe("blue!40");
+  // Undo/redo keep it consistent.
+  await page.keyboard.press("Meta+z");
+  await page.keyboard.press("Meta+z");
+  s = await store(page);
+  expect(s.scene.objects.find((o: any) => o.id === f.id).style.fill).toBe("red!40");
+  await page.screenshot({ path: "test-results/round14-fill-3.png" });
+});
