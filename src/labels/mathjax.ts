@@ -1,0 +1,185 @@
+// Instant previews of labels while they compile: MathJax (TeX → SVG) with
+// the macros of the user's preamble (and the packages and files it loads
+// from their own folders), as in yalatex-editor's math preview. The
+// pdflatex-compiled label replaces it as soon as it's ready.
+import bundleUrl from "mathjax/es5/tex-svg-full.js?url";
+import { call } from "../api/client";
+import { hasMathDelimiters } from "./mode";
+import type { LabelObj } from "../model/types";
+
+let ready: Promise<any> | null = null;
+let MJ: any = null;
+const listeners = new Set<() => void>();
+let version = 0;
+
+export const previewStore = {
+  subscribe(l: () => void) {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  },
+  version: () => version,
+};
+function changed() {
+  version++;
+  listeners.forEach((l) => l());
+}
+
+function load(): Promise<any> {
+  if (ready) return ready;
+  ready = new Promise((resolve, reject) => {
+    (window as any).MathJax = {
+      loader: { load: ["[tex]/mathtools"] },
+      tex: { packages: { "[+]": ["mathtools"] }, macros: { bm: ["\\boldsymbol{#1}", 1] } },
+      svg: { fontCache: "none" },
+      options: { enableAssistiveMml: false, enableMenu: false },
+      startup: {
+        typeset: false,
+        ready() {
+          const M = (window as any).MathJax;
+          M.startup.defaultReady();
+          resolve(M);
+        },
+      },
+    };
+    const s = document.createElement("script");
+    s.src = bundleUrl;
+    s.onerror = () => reject(new Error("MathJax failed to load"));
+    document.head.appendChild(s);
+  });
+  ready.then(async (m) => {
+    MJ = m;
+    await loadMacros();
+    cache.clear();
+    changed();
+  }).catch(() => {});
+  return ready;
+}
+
+/** The macro definitions in a .tex text that MathJax understands. */
+export function macroDefinitions(tex: string): string[] {
+  const t = tex.replace(/(^|[^\\])%.*$/gm, "$1");
+  const out: string[] = [];
+  const re = /\\((?:(?:re)?new|provide)command\*?|DeclareMathOperator\*?|def|let)(?![A-Za-z])/g;
+  for (let m = re.exec(t); m; m = re.exec(t)) {
+    const kind = m[1];
+    let i = m.index + m[0].length;
+    const ws = () => { while (/\s/.test(t[i] ?? "")) i++; };
+    const group = (open: string) => {
+      ws();
+      if (t[i] !== open) return false;
+      const close = open === "{" ? "}" : "]";
+      let depth = 0;
+      for (; i < t.length; i++) {
+        if (t[i] === "\\") { i++; continue; }
+        if (t[i] === open) depth++;
+        else if (t[i] === close && --depth === 0) { i++; return true; }
+      }
+      return true;
+    };
+    const csname = () => { ws(); const n = t.slice(i).match(/^\\(?:[A-Za-z@]+|.)/); if (!n) return false; i += n[0].length; return true; };
+    let ok = false;
+    if (kind === "let") ok = csname() && (ws(), t[i] === "=" ? (i++, true) : true) && csname();
+    else if (kind === "def") {
+      ok = csname();
+      while (ok && i < t.length && t[i] !== "{") i++;
+      ok = ok && group("{");
+    } else if (kind.startsWith("DeclareMathOperator")) ok = (group("{") || csname()) && group("{");
+    else {
+      ok = group("{") || csname();
+      if (ok) { group("["); group("["); ok = group("{"); }
+    }
+    if (!ok) continue;
+    out.push(t.slice(m.index, i).replace(/^\\(?:(?:re)?new|provide)command/, "\\renewcommand"));
+    re.lastIndex = i;
+  }
+  return out;
+}
+
+let macrosKey: string | null = null;
+/** Define the preamble's macros (again when the preamble changes). */
+export async function loadMacros() {
+  if (!MJ) return;
+  let text = "";
+  try {
+    text = await call<string>("previewMacros", {});
+  } catch {
+    return;
+  }
+  if (text === macrosKey) return;
+  macrosKey = text;
+  try {
+    const opts = MJ.startup.document.inputJax[0].parseOptions;
+    for (const name of ["new-Command", "new-Environment", "new-Delimiter"]) opts.handlers.retrieve(name)?.map?.clear?.();
+  } catch { /* another MathJax layout */ }
+  for (const d of macroDefinitions(text)) {
+    try { MJ.tex2svg(d, { display: false }); } catch { /* MathJax can't do this one */ }
+  }
+  cache.clear();
+  changed();
+}
+
+export interface Preview {
+  /** The <svg> MathJax made, and its size in em (depth below the baseline included). */
+  svg: string;
+  viewBox: string;
+  w: number;
+  h: number;
+}
+
+/** A label's TeX as MathJax takes it: math as it is, text in \text{…}. */
+export function previewTeX(text: string, textMode: boolean): string {
+  const t = text.trim();
+  if (!t) return "";
+  if (!textMode && !hasMathDelimiters(t)) return t.replace(/\\\\/g, "\\\\ ");
+  // Text with $…$ in it.
+  let out = "";
+  const parts = t.split(/(?<!\\)\$/);
+  parts.forEach((p, i) => {
+    if (i % 2) out += p;
+    else if (p) out += `\\text{${p.replace(/\\\\/g, " ")}}`;
+  });
+  return out;
+}
+
+const cache = new Map<string, Preview | null>();
+/** The last preview that worked, per label (shown while the text is half typed). */
+const lastGood = new Map<string, Preview>();
+
+/** A MathJax rendering of the label, now (null until MathJax has loaded, or
+ *  if the TeX doesn't render; then the last one that did, for this label). */
+export function labelPreview(o: LabelObj): Preview | null {
+  if (!MJ) {
+    void load();
+    return lastGood.get(o.id) ?? null;
+  }
+  const tex = previewTeX(o.text, o.textMode);
+  if (!tex) return null;
+  let p = cache.get(tex);
+  if (p === undefined) {
+    p = null;
+    try {
+      const node: HTMLElement = MJ.tex2svg(tex, { display: false });
+      const svg = node.querySelector("svg");
+      if (svg && !node.querySelector("[data-mjx-error]") && !node.querySelector("merror, [data-mml-node='merror']")) {
+        const vb = svg.getAttribute("viewBox")!.split(/\s+/).map(Number);
+        p = { svg: svg.innerHTML, viewBox: vb.join(" "), w: vb[2] / 1000, h: vb[3] / 1000 };
+      }
+    } catch {
+      p = null;
+    }
+    cache.set(tex, p);
+  }
+  if (p) lastGood.set(o.id, p);
+  return p ?? lastGood.get(o.id) ?? null;
+}
+
+/** Start loading MathJax (in the background, at startup). */
+export const warmUpMathJax = () => void load().catch(() => {});
+
+const FONT_SCALE: Record<string, number> = { "\\tiny": 0.5, "\\scriptsize": 0.7, "\\footnotesize": 0.8, "\\small": 0.9, "": 1, "\\large": 1.2, "\\Large": 1.44, "\\LARGE": 1.728 };
+/** 1em of a label in cm (the document's size and the label's font size). */
+export function emCm(documentClass: string, font: string): number {
+  const m = documentClass.match(/\[([^\]]*)\]/);
+  const pt = parseFloat(m?.[1].match(/(\d+(?:\.\d+)?)pt/)?.[1] ?? "10");
+  return ((pt * (FONT_SCALE[font] ?? 1)) / 72.27) * 2.54;
+}

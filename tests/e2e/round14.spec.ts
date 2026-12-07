@@ -224,3 +224,39 @@ test("the text editor floats over the canvas: opening it doesn't move or shrink 
   await expect(page.getByTestId("text-panel")).toHaveClass(/active/);
   expect((await page.getByTestId("canvas").boundingBox())!).toEqual(db);
 });
+
+test("math shows at once while typing (MathJax), then the compiled label takes its place", async ({ page }) => {
+  await setup(page);
+  // A macro from the preamble: MathJax knows it too.
+  await page.evaluate(async () => {
+    const s = (window as any).__store;
+    const settings = { ...s.get().settings, preamble: "\\usepackage{amssymb}\\newcommand{\\R}{\\mathbb{R}}" };
+    await fetch("/api", { method: "POST", body: JSON.stringify({ method: "saveSettings", params: { settings } }) });
+    s.set({ settings, view: { cx: 0, cy: 0, zoom: 120 } });
+  });
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__store && (window as any).__ready);
+  await page.evaluate(() => (window as any).__store.set({ view: { cx: 0, cy: 0, zoom: 120 } }));
+  await page.waitForFunction(() => !!(window as any).MathJax?.tex2svg, null, { timeout: 15000 });
+  const c = (await page.getByTestId("canvas").boundingBox())!;
+  await page.keyboard.press("t");
+  await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+  await page.keyboard.type("\\frac{a}{b}+\\R");
+  // Right away (well before pdflatex could answer): a MathJax rendering, not the raw text.
+  await expect(page.getByTestId("label-preview")).toHaveCount(1, { timeout: 300 });
+  const pv = (await page.getByTestId("label-preview").boundingBox())!;
+  await page.screenshot({ path: "test-results/round14-instant-preview.png", clip: { x: pv.x - 60, y: pv.y - 40, width: pv.width + 120, height: pv.height + 80 } });
+  // Then the compiled one, about where the preview was.
+  await expect(page.getByTestId("label-preview")).toHaveCount(0, { timeout: 20000 });
+  const id = (await store(page)).selection[0];
+  const img = (await page.locator(`g[data-id="${id}"]`).boundingBox())!;
+  expect(Math.abs(img.x + img.width / 2 - (pv.x + pv.width / 2))).toBeLessThan(8);
+  expect(Math.abs(img.y + img.height / 2 - (pv.y + pv.height / 2))).toBeLessThan(8);
+  expect(Math.abs(img.width - pv.width) / img.width).toBeLessThan(0.35);
+  await page.screenshot({ path: "test-results/round14-compiled.png", clip: { x: pv.x - 60, y: pv.y - 40, width: pv.width + 120, height: pv.height + 80 } });
+  await page.evaluate(async () => {
+    const s = (window as any).__store;
+    const settings = { ...s.get().settings, preamble: "\\usepackage{amssymb}" };
+    await fetch("/api", { method: "POST", body: JSON.stringify({ method: "saveSettings", params: { settings } }) });
+  });
+});

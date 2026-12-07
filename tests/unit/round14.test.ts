@@ -237,3 +237,24 @@ describe("thickness 4 out of the box", async () => {
     expect(diagramToFile(fresh, new Layout(fresh, M as any))).toContain("line width=0.6pt");
   });
 });
+
+describe("instant math previews", async () => {
+  const { previewTeX, macroDefinitions } = await import("../../src/labels/mathjax");
+  it("turns a label's text into MathJax TeX", () => {
+    expect(previewTeX("x^2", false)).toBe("x^2");
+    expect(previewTeX("Consider $x$ here", false)).toBe("\\text{Consider }x\\text{ here}");
+    expect(previewTeX("torus", true)).toBe("\\text{torus}");
+  });
+  it("takes macros from the preamble and the user's own packages", async () => {
+    const dir = await tmp();
+    await fs.writeFile(path.join(dir, "settings.json"), JSON.stringify({ preamble: "\\usepackage{amssymb}\\newcommand{\\Z}{\\mathbb{Z}}\\usepackage[notes]{yalatex}" }));
+    const api = createApi({ dataDir: dir, legacyDirs: [] });
+    const defs = macroDefinitions((await api("previewMacros", {})) as string);
+    expect(defs).toContain("\\renewcommand{\\Z}{\\mathbb{Z}}");
+    // yalatex (in ~/Library/texmf) brings \R, when it's installed here.
+    const { execFileSync } = await import("node:child_process");
+    let have = false;
+    try { have = execFileSync("/Library/TeX/texbin/kpsewhich", ["yalatex.sty"]).toString().startsWith(os.homedir()); } catch { /* no TeX */ }
+    if (have) expect(defs.some((d) => d.startsWith("\\renewcommand{\\R}"))).toBe(true);
+  });
+});

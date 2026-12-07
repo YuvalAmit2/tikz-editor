@@ -11,6 +11,7 @@ import { cancelDraft, lastPick, selectionBox } from "./tools/controller";
 import { diagramBox, startDiagram } from "./diagram/actions";
 import { DIAG_MARKER, diagramToFile, diagramToPaste, fileToDiagram } from "./diagram/export";
 import { diagramToFigure, figureToDiagram } from "./diagram/convert";
+import { loadMacros } from "./labels/mathjax";
 import { layoutOf } from "./diagram/labels";
 import { pageRegion } from "./ui/Canvas";
 import { askChoice, askText, store, TRUE_ZOOM, type PointLook, type ToolName } from "./store";
@@ -436,7 +437,10 @@ export async function saveSettings(settings: Settings) {
   const old = store.get().settings;
   store.set({ settings });
   await call("saveSettings", { settings });
-  if (old.preamble !== settings.preamble || old.preambleFile !== settings.preambleFile || old.documentClass !== settings.documentClass) clearLabelCache();
+  if (old.preamble !== settings.preamble || old.preambleFile !== settings.preambleFile || old.documentClass !== settings.documentClass) {
+    clearLabelCache();
+    void loadMacros();
+  }
 }
 
 // ---------------------------------------------------------------- more commands

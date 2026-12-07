@@ -5,7 +5,8 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { withDefaults, type Settings } from "../src/model/settings.ts";
-import { extractPreamble, LabelCompiler, type LabelJob, type PreambleSpec } from "./tex.ts";
+import { execFile } from "node:child_process";
+import { extractPreamble, LabelCompiler, texEnv, type LabelJob, type PreambleSpec } from "./tex.ts";
 
 export interface Platform {
   /** Folder for settings.json and caches. */
@@ -237,6 +238,12 @@ export function createApi(platform: Platform & { legacyDirs?: string[] }) {
       await fs.writeFile(settingsPath, JSON.stringify(p.settings, null, 2) + "\n");
       return true;
     },
+    /** The preamble's text with the packages and files it loads from your own
+     *  folders (yalatex.sty, ya-macros.tex…): MathJax previews take the macros. */
+    async previewMacros() {
+      const spec = await preambleSpec(await getSettings());
+      return gatherTex(spec.preamble);
+    },
     async compileLabels(p: { labels: LabelJob[] }) {
       const spec = await preambleSpec(await getSettings());
       return compiler.compile(spec, p.labels);
@@ -273,6 +280,46 @@ export function createApi(platform: Platform & { legacyDirs?: string[] }) {
     if (ready) { await ready; ready = null; }
     return h(params ?? {});
   };
+}
+
+/** Where TeX finds a file (kpsewhich), or null. */
+function kpsewhich(name: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile("kpsewhich", [name], { env: texEnv(), timeout: 5000 }, (err, out) => resolve(err ? null : out.trim().split("\n")[0] || null));
+  });
+}
+
+const gathered = new Map<string, { at: number; text: string }>();
+/** `tex` plus the text of the packages and \input files it loads that are
+ *  yours (under your home folder, not TeX Live's), and theirs in turn. */
+async function gatherTex(tex: string): Promise<string> {
+  const hit = gathered.get(tex);
+  if (hit && Date.now() - hit.at < 5000) return hit.text;
+  const home = os.homedir();
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  const visit = async (text: string, depth: number) => {
+    parts.push(text);
+    if (depth > 3) return;
+    const t = text.replace(/(^|[^\\])%.*$/gm, "$1");
+    const names: string[] = [];
+    for (const m of t.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/g)) for (const n of m[1].split(",")) if (n.trim()) names.push(n.trim() + ".sty");
+    for (const m of t.matchAll(/\\input\s*\{([^}]*)\}/g)) names.push(/\.\w+$/.test(m[1].trim()) ? m[1].trim() : m[1].trim() + ".tex");
+    for (const n of names) {
+      if (seen.has(n)) continue;
+      seen.add(n);
+      const f = await kpsewhich(n);
+      if (!f) continue;
+      const real = await fs.realpath(f).catch(() => f);
+      if (!real.startsWith(home) && !f.startsWith(home)) continue;
+      const body = await fs.readFile(f, "utf8").catch(() => null);
+      if (body != null && body.length < 2_000_000) await visit(body, depth + 1);
+    }
+  };
+  await visit(tex, 0);
+  const text = parts.join("\n");
+  gathered.set(tex, { at: Date.now(), text });
+  return text;
 }
 
 function expandHome(p: string): string {

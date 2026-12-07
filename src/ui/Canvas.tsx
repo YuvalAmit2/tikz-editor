@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { zoomAt, zoomToFit } from "../actions";
-import { getLabel, labelBox, labelImage, labelNodeBox, labelStore } from "../labels/render";
+import { getLabel, labelBox, labelImage, labelNodeBox, labelStore, previewBox } from "../labels/render";
 import { geomBox, ptToCm, sub, len, unionBox, type Box } from "../model/geometry";
 import { endKind, hasPathText, type PathObj, type CurveObj, type Obj, type Style, type TipKind, type Vec } from "../model/types";
 import { tickEnds } from "../model/ticks";
@@ -551,6 +551,19 @@ export function LabelView({ o, z }: { o: Extract<Obj, { type: "label" }>; z: num
     );
   }
   const err = e.status === "error";
+  // Compiling: MathJax's rendering at once (the compiled one replaces it).
+  const pv = !err ? previewBox(o) : null;
+  if (pv) {
+    const k = pv.ink;
+    return (
+      <g ref={move}>
+        <g data-id={o.id} data-testid="label-preview" transform={`translate(${k.minX},${k.maxY}) scale(1,-1)`} style={{ color: xcolorCss(o.style.stroke ?? "black") }}>
+          {o.bg && <rect x={0} y={0} width={k.maxX - k.minX} height={k.maxY - k.minY} fill="white" />}
+          <svg x={0} y={0} width={k.maxX - k.minX} height={k.maxY - k.minY} viewBox={pv.pv.viewBox} overflow="visible" fill="currentColor" stroke="currentColor" strokeWidth={0} dangerouslySetInnerHTML={{ __html: pv.pv.svg }} />
+        </g>
+      </g>
+    );
+  }
   return (
     <g data-id={o.id} transform={`translate(${o.p.x},${o.p.y}) scale(${1 / z},${-1 / z})`}>
       <text x={0} y={4} textAnchor="middle" fontSize={12} fill={err ? "#c62828" : "#999"} fontFamily="ui-monospace, Menlo, monospace">

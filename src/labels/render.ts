@@ -8,6 +8,7 @@ import type { Box } from "../model/geometry";
 import type { Anchor, LabelObj, Vec } from "../model/types";
 import { labelBody, labelNodeOpts } from "./mode";
 import { store } from "../store";
+import { emCm, labelPreview, previewStore, type Preview } from "./mathjax";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -49,6 +50,9 @@ function changed() {
   version++;
   listeners.forEach((l) => l());
 }
+
+// MathJax loaded (or the macros changed): previews may look different now.
+previewStore.subscribe(() => changed());
 
 export const labelStore = {
   subscribe(l: () => void) {
@@ -226,8 +230,12 @@ export function anchorFrac(a: Anchor): { fx: number; fy: number } {
  *  outlined when selected, clicked, lined up and kept clear of lines. Before
  *  the label is compiled, a placeholder box. */
 export function labelBox(o: LabelObj): Box | null {
-  const b = labelNodeBox(o);
   const e = getLabel(o);
+  if (e?.status === "pending") {
+    const pv = previewBox(o);
+    if (pv) return pv.ink;
+  }
+  const b = labelNodeBox(o);
   if (!b || !e?.ink) return b;
   return { minX: b.minX + e.ink.minX, minY: b.minY + e.ink.minY, maxX: b.minX + e.ink.maxX, maxY: b.minY + e.ink.maxY };
 }
@@ -257,6 +265,11 @@ export function nodePointForInk(o: LabelObj, p: Vec, anchor: Anchor): Vec {
  *  is drawn. */
 export function labelNodeBox(o: LabelObj): Box | null {
   const e = getLabel(o);
+  if (e?.status === "pending") {
+    // Compiling: the box of the MathJax preview (TikZ's inner sep around it).
+    const pv = previewBox(o);
+    if (pv) return pv.node;
+  }
   if (!e || e.status !== "ok") {
     // Placeholder box while compiling / on error
     const s = 0.25;
@@ -266,4 +279,27 @@ export function labelNodeBox(o: LabelObj): Box | null {
   const minX = o.p.x - fx * e.w!;
   const minY = o.p.y - fy * e.h!;
   return { minX, minY, maxX: minX + e.w!, maxY: minY + e.h! };
+}
+
+/** Where a label's MathJax preview goes (shown while it compiles): its node
+ *  box (with TikZ's inner sep, anchored like the node) and the box of the
+ *  formula itself. A label placed by its text (Text tool) is centred there. */
+export function previewBox(o: LabelObj): { node: Box; ink: Box; pv: Preview } | null {
+  const pv = labelPreview(o);
+  if (!pv) return null;
+  const em = emCm(store.get().settings.documentClass, o.font);
+  const w = pv.w * em, h = pv.h * em;
+  const sep = 0.3333 * em;
+  const W = w + 2 * sep, H = h + 2 * sep;
+  let minX: number, minY: number;
+  if (o.inkAt) {
+    minX = o.inkAt.x - W / 2;
+    minY = o.inkAt.y - H / 2;
+  } else {
+    const { fx, fy } = anchorFrac(o.anchor);
+    minX = o.p.x - fx * W;
+    minY = o.p.y - fy * H;
+  }
+  const node = { minX, minY, maxX: minX + W, maxY: minY + H };
+  return { node, ink: { minX: minX + sep, minY: minY + sep, maxX: minX + sep + w, maxY: minY + sep + h }, pv };
 }
