@@ -70,3 +70,19 @@ describe("one data folder (library looked empty)", () => {
     expect(((await api("getSettings", {})) as any).gridSize).toBe(2);
   });
 });
+
+describe("labels compile with a bare PATH (yalatex-editor opened from the Dock)", () => {
+  it("finds TeX without /Library/TeX/texbin on PATH", async () => {
+    const { LabelCompiler } = await import("../../server/tex.ts");
+    const saved = process.env.PATH;
+    process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+    try {
+      const c = new LabelCompiler(await tmp());
+      const r = await c.compile({ documentClass: "\\documentclass[11pt]{article}", preamble: "" }, [{ key: "a", body: "$a$", opts: "" }]);
+      expect(r.errors.a).toBeUndefined();
+      expect(r.pages.a).toBe(1);
+    } finally {
+      process.env.PATH = saved;
+    }
+  }, 60_000);
+});

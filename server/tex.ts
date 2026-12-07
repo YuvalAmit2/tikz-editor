@@ -35,9 +35,18 @@ export interface PreambleSpec {
 
 const FMT = "labelfmt";
 
+/** The environment for TeX: the usual TeX folders added to PATH. An app
+ *  opened from the Dock (this app, or yalatex-editor with its embedded copy of
+ *  this backend) gets the bare system PATH, without TeX. */
+export function texEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const have = (env.PATH ?? "").split(":").filter(Boolean);
+  const extra = ["/Library/TeX/texbin", "/usr/texbin", "/opt/homebrew/bin", "/usr/local/bin"].filter((d) => !have.includes(d));
+  return { ...env, PATH: [...have, ...extra].join(":") };
+}
+
 function run(cmd: string, args: string[], cwd: string, timeoutMs: number) {
   return new Promise<{ code: number | null; out: string }>((resolve) => {
-    const p = spawn(cmd, args, { cwd, env: process.env });
+    const p = spawn(cmd, args, { cwd, env: texEnv() });
     let out = "";
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (out += d));
