@@ -29,7 +29,16 @@ export interface DiagLabel {
   text: string;
   /** Written along the arrow (TikZ "sloped") instead of upright. */
   along?: boolean;
+  /** Where along the arrow, 0–100; unset: the arrow's `pos`. */
+  pos?: number;
+  /** xcolor expression; unset: the arrow's colour. */
+  color?: string;
+  /** Size: -1 \scriptscriptstyle, unset \scriptstyle (tikz-cd's), 1 \textstyle. */
+  size?: -1 | 1;
 }
+
+/** The math style of a label of this size. */
+export const labelMathStyle = (size?: -1 | 1) => (size === 1 ? "\\textstyle" : size === -1 ? "\\scriptscriptstyle" : "\\scriptstyle");
 
 export interface ArrowStyle {
   /** xcolor expression for the arrow and its labels. */

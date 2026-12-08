@@ -35,7 +35,8 @@ export interface ArrowGeom {
   t1: number;
   /** Arc length of bez (cm). */
   length: number;
-  labels: { slot: LabelSlot; c: Vec; angle: number; size: Size }[];
+  /** `dir`: the arrow's direction there (radians). */
+  labels: { slot: LabelSlot; c: Vec; angle: number; size: Size; dir: number }[];
 }
 
 export class Layout {
@@ -233,28 +234,29 @@ export class Layout {
     const length = bezLength(bez);
     const t0 = tAtLength(bez, (a.shorten[0] / 100) * length);
     const t1 = tAtLength(bez, (a.shorten[1] / 100) * length);
-    const t = a.pos / 100;
-    const P = bezPoint(bez, t);
-    const T = bezTangent(bez, t);
-    const tl = Math.hypot(T.x, T.y) || 1;
-    const tu = { x: T.x / tl, y: T.y / tl };
-    const nl = { x: -tu.y, y: tu.x };
-    let ang = (Math.atan2(tu.y, tu.x) * 180) / Math.PI;
-    if (ang > 90.001) ang -= 180;
-    if (ang <= -90) ang += 180;
     const labels: ArrowGeom["labels"] = [];
     for (const slot of ["left", "mid", "right"] as LabelSlot[]) {
       const l = a.labels[slot];
       if (!l || !l.text.trim()) continue;
+      const t = (l.pos ?? a.pos) / 100;
+      const P = bezPoint(bez, t);
+      const T = bezTangent(bez, t);
+      const tl = Math.hypot(T.x, T.y) || 1;
+      const tu = { x: T.x / tl, y: T.y / tl };
+      const nl = { x: -tu.y, y: tu.x };
+      const dir = Math.atan2(tu.y, tu.x);
+      let ang = (dir * 180) / Math.PI;
+      if (ang > 90.001) ang -= 180;
+      if (ang <= -90) ang += 180;
       const size = this.m.label(a, slot) ?? { w: 0.25, h: 0.25 };
       if (slot === "mid") {
-        labels.push({ slot, c: P, angle: l.along ? ang : 0, size });
+        labels.push({ slot, c: P, angle: l.along ? ang : 0, size, dir });
         continue;
       }
       const side = slot === "left" ? 1 : -1;
       const e = l.along ? size.h / 2 : Math.abs(nl.x) * (size.w / 2) + Math.abs(nl.y) * (size.h / 2);
       const k = side * (e + LABEL_GAP);
-      labels.push({ slot, c: { x: P.x + nl.x * k, y: P.y + nl.y * k }, angle: l.along ? ang : 0, size });
+      labels.push({ slot, c: { x: P.x + nl.x * k, y: P.y + nl.y * k }, angle: l.along ? ang : 0, size, dir });
     }
     return { bez, t0, t1, length, labels };
   }

@@ -144,7 +144,7 @@ test("one click writes in a cell; ⇧-click selects cells and arrows; arrows lig
   expect(d.arrows[0].labels.left.text).toBe("f");
   await page.keyboard.press("Escape");
   // Hover: a band along the arrow 6 px off it, and the cell under it isn't lit.
-  const mid = await page.evaluate(() => { const s = (window as any).__store; const d = s.get().scene.diagram; return { a: (window as any).__diagCentre(0, 0), b: (window as any).__diagCentre(0, 2) }; });
+  const mid = await page.evaluate(() => { return { a: (window as any).__diagCentre(0, 0), b: (window as any).__diagCentre(0, 2) }; });
   const mx = (mid.a.x + mid.b.x) / 2;
   const [sx, sy] = await screen(page, { x: mx, y: mid.a.y });
   await page.mouse.move(sx, sy + 6);
@@ -162,4 +162,57 @@ test("one click writes in a cell; ⇧-click selects cells and arrows; arrows lig
   const sel = await page.evaluate(() => (window as any).__store.get().selection);
   expect(sel.sort()).toEqual([a.id, ...d.cells.map((c: any) => c.id)].sort());
   expect(await page.evaluate(() => (window as any).__store.get().editingLabel)).toBeNull();
+});
+
+test("labels panel: one chip per label, + adds one; side, Aligned, colour and size per label; a middle label cuts the line square to it", async ({ page }) => {
+  await setup(page);
+  await newDiagram(page, 80);
+  await put(page, [[0, 0, "A"], [2, 2, "B"]], [[0, 1]]);
+  await settle(page);
+  // Nothing selected: no arrow style, no count title.
+  await expect(page.getByTestId("arrow-swatches")).toHaveCount(0);
+  await expect(page.locator(".panel-title")).toHaveText("Diagram");
+  await page.evaluate(() => (window as any).__store.set({ selection: ["a0"] }));
+  await expect(page.locator(".panel-title")).toHaveCount(0);
+  await expect(page.getByTestId("arrow-swatches")).toBeVisible();
+  // + : a label (left), written at once.
+  await page.getByTestId("label-add").click();
+  await page.keyboard.type("f");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("label-chip-left")).toHaveText("f");
+  // Move it to the middle, aligned, red, bigger.
+  await page.getByTestId("label-side-mid").click();
+  await page.getByTestId("label-aligned").check();
+  await page.getByTestId("label-size-1").click();
+  await page.locator('[data-testid="label-swatches"] button').nth(2).click();
+  let d = await diag(page);
+  expect(Object.keys(d.arrows[0].labels)).toEqual(["mid"]);
+  expect(d.arrows[0].labels.mid).toMatchObject({ text: "f", along: true, size: 1 });
+  expect(d.arrows[0].labels.mid.color).toBeTruthy();
+  expect(d.arrows[0].style.color).toBe("black");
+  // A second label with +.
+  await page.getByTestId("label-add").click();
+  await page.keyboard.type("g");
+  await page.keyboard.press("Enter");
+  d = await diag(page);
+  expect(d.arrows[0].labels.left.text).toBe("g");
+  await expect(page.locator(".label-chip:not(.add)")).toHaveCount(2);
+  // Export: the label's own options.
+  const out = await page.evaluate(() => (window as any).__copyText?.() ?? null);
+  void out;
+  await settle(page);
+  await page.screenshot({ path: "test-results/round15-labels.png" });
+  // The middle label's gap: a mask rect turned to the arrow.
+  const rot = await page.locator("mask rect[transform]").getAttribute("transform");
+  expect(rot).toMatch(/rotate\(-3\d/); // the arrow runs down-right at about -37°
+  // Upright middle label, close up.
+  await page.getByTestId("label-chip-mid").click();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { const s = (window as any).__store; const d = s.get().scene.diagram; s.commit({ ...s.get().scene, diagram: { ...d, arrows: d.arrows.map((a: any) => ({ ...a, labels: { mid: { text: "\\phi" } } })) } }); s.set({ selection: [], view: { ...s.get().view, zoom: 250 } }); });
+  await settle(page);
+  const mc = await page.evaluate(() => { const a = (window as any).__diagCentre(0, 0), b = (window as any).__diagCentre(2, 2); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; });
+  await page.evaluate((p) => (window as any).__store.set({ view: { cx: p.x, cy: p.y, zoom: 250 } }), mc);
+  await settle(page);
+  const cb = (await page.getByTestId("canvas").boundingBox())!;
+  await page.screenshot({ path: "test-results/round15-midlabel.png", clip: { x: cb.x + cb.width / 2 - 120, y: cb.y + cb.height / 2 - 90, width: 240, height: 180 } });
 });

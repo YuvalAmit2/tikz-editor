@@ -1,14 +1,14 @@
 // The right-hand panel in a diagram: the diagram's sizes and grid, the
 // selected cells' colour and size, the selected arrows' style (ends and line
 // laid out as in quiver: start | line | end), labels and placement.
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { saveSelectionToLibrary } from "../library";
 import { FONT_SIZES, LINE_WIDTHS, type FontSize } from "../model/types";
 import type { Scene } from "../model/types";
 import { store, useStore } from "../store";
 import { K, Seg, Swatches } from "../ui/StylePanel";
 import { changeArrows, changeCells, deleteDiagSelection, editArrowLabel, newArrowStyle, setArrowStyle, setDiagram } from "./actions";
-import { COLS_ACROSS, LABEL_SLOTS, NORMAL_SIZE, ROWS_DOWN, SIZE_PRESETS, colSepAt, rowSepAt, sizeStep, type DLine, type DTip, type DiagArrow, type Diagram, type LabelSlot } from "./model";
+import { COLS_ACROSS, LABEL_SLOTS, NORMAL_SIZE, ROWS_DOWN, SIZE_PRESETS, colSepAt, rowSepAt, sizeStep, type DLine, type DTip, type DiagArrow, type DiagLabel, type Diagram, type LabelSlot } from "./model";
 
 const FONT_GLYPH = (i: number) => <span style={{ fontFamily: "Georgia, serif", fontSize: [9, 10.5, 12, 13.5, 15, 17, 19.5][i] }}>A</span>;
 
@@ -21,11 +21,9 @@ export function DiagramPanel() {
   const arrows = d.arrows.filter((a) => ids.has(a.id));
   const nothing = cells.length === 0 && arrows.length === 0;
   const st = arrows[0]?.style ?? newArrowStyle();
-  const title = nothing ? "Diagram" : [cells.length && `${cells.length} cell${cells.length > 1 ? "s" : ""}`, arrows.length && `${arrows.length} arrow${arrows.length > 1 ? "s" : ""}`].filter(Boolean).join(", ");
   return (
     <div data-testid="diagram-panel">
-      <div className="panel-title">{title}</div>
-
+      {nothing && <div className="panel-title">Diagram</div>}
       {nothing && <DiagramSection d={d} />}
 
       {cells.length > 0 && (
@@ -42,10 +40,11 @@ export function DiagramPanel() {
         </section>
       )}
 
-      {(arrows.length > 0 || nothing) && (
+      {/* The arrow's own look; new arrows take the last look picked. */}
+      {arrows.length > 0 && (
         <>
           <section>
-            <h4>{nothing ? "New arrows" : "Stroke"}</h4>
+            <h4>Stroke</h4>
             <Swatches testid="arrow-swatches" value={st.color} onPick={(c) => setArrowStyle({ color: c ?? "black" })} />
           </section>
           <section>
@@ -63,11 +62,11 @@ export function DiagramPanel() {
             <h4>Arrow</h4>
             <ArrowGrid start={st.start} end={st.end} line={st.line} />
           </section>
+          <PlacementSection a={arrows[0]} />
         </>
       )}
 
       {arrows.length === 1 && <LabelsSection a={arrows[0]} />}
-      {arrows.length > 0 && <PlacementSection a={arrows[0]} />}
 
       {!nothing && (
         <section className="panel-actions">
@@ -178,7 +177,6 @@ function PlacementSection({ a }: { a: DiagArrow }) {
   return (
     <section>
       <div className="sliders">
-        <ArrowSlider label="Position" testid="arrow-pos" min={0} max={100} step={1} value={a.pos} set={(x, v) => ({ ...x, pos: v })} />
         <ArrowSlider label="Offset" testid="arrow-offset" min={-5} max={5} step={1} value={a.offset} set={(x, v) => ({ ...x, offset: v })} />
         <ArrowSlider label="Curve" testid="arrow-curve" min={-5} max={5} step={1} value={a.curve} set={(x, v) => ({ ...x, curve: v })} />
         <LengthSlider a={a} />
@@ -246,47 +244,87 @@ function ArrowRange({ i, value, set }: { i: 0 | 1; value: number; set: (a: DiagA
 
 const SLOT_NAME: Record<LabelSlot, string> = { left: "Left", mid: "Middle", right: "Right" };
 
-/** Labels on both sides and in the middle; each upright or along the arrow. */
-function LabelsSection({ a }: { a: DiagArrow }) {
-  const editing = useStore((s) => s.editingLabel);
-  return (
-    <section>
-      <h4>Labels</h4>
-      <div className="arrow-labels">
-        {LABEL_SLOTS.map((slot) => {
-          const l = a.labels[slot];
-          const on = editing === `lab:${a.id}:${slot}`;
-          return (
-            <div key={slot} className="arrow-label-row">
-              <span className="slot-name">{SLOT_NAME[slot]}</span>
-              <button className={"label-text" + (on ? " active" : "")} title="Write this label" onClick={() => editArrowLabel(a.id, slot)} data-testid={"label-" + slot}>
-                {l?.text ? <code>{l.text}</code> : <span className="muted">+</span>}
-              </button>
-              <Seg<boolean>
-                value={!!l?.along}
-                testid={"along-" + slot}
-                onPick={(along) => changeArrows((x) => (x.id === a.id ? { ...x, labels: { ...x.labels, [slot]: { text: x.labels[slot]?.text ?? "", along: along || undefined } } } : x))}
-                options={[
-                  { v: false, label: <AlongIcon along={false} />, title: "Upright" },
-                  { v: true, label: <AlongIcon along />, title: "Along the arrow" },
-                ]}
-              />
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
+/** The label shown in the panel for each arrow (the last one clicked). */
+const activeSlot = new Map<string, LabelSlot>();
+
+/** Change one label of one arrow (one undo step). */
+function changeLabel(a: DiagArrow, slot: LabelSlot, f: (l: DiagLabel) => DiagLabel) {
+  changeArrows((x) => (x.id === a.id && x.labels[slot] ? { ...x, labels: { ...x.labels, [slot]: f(x.labels[slot]!) } } : x));
 }
 
-function AlongIcon({ along }: { along: boolean }) {
+/** The arrow's labels, each its own thing: a row of chips (one per label,
+ *  + for another), and the picked label's side, alignment, place along the
+ *  arrow, colour and size. */
+function LabelsSection({ a }: { a: DiagArrow }) {
+  const editing = useStore((s) => s.editingLabel);
+  const [, redraw] = useState(0);
+  const have = LABEL_SLOTS.filter((s) => a.labels[s]);
+  const m = editing && /^lab:(.+):(left|mid|right)$/.exec(editing);
+  const editSlot = m && m[1] === a.id ? (m[2] as LabelSlot) : null;
+  const pick = (slot: LabelSlot) => {
+    activeSlot.set(a.id, slot);
+    redraw((n) => n + 1);
+  };
+  let cur = editSlot ?? activeSlot.get(a.id) ?? null;
+  if (!cur || (!a.labels[cur] && cur !== editSlot)) cur = have[0] ?? null;
+  const l = cur ? a.labels[cur] : undefined;
+  const free = (["left", "right", "mid"] as LabelSlot[]).find((s) => !a.labels[s]);
+  const moveTo = (slot: LabelSlot) => {
+    if (!cur || slot === cur) return;
+    const from = cur;
+    changeArrows((x) => {
+      if (x.id !== a.id) return x;
+      const labels = { ...x.labels };
+      const other = labels[slot];
+      labels[slot] = labels[from];
+      if (other) labels[from] = other;
+      else delete labels[from];
+      return { ...x, labels };
+    });
+    activeSlot.set(a.id, slot);
+    if (editSlot === from) store.set({ editingLabel: `lab:${a.id}:${slot}` });
+  };
   return (
-    <svg width="22" height="14" viewBox="0 0 22 14">
-      <path d={along ? "M2 12L20 4" : "M2 12h18"} stroke="currentColor" strokeWidth="1" opacity="0.5" />
-      <text x={along ? 8 : 8} y={along ? 6 : 9} fontSize="8" fontFamily="Georgia, serif" fontStyle="italic" fill="currentColor" transform={along ? "rotate(-24 11 6)" : undefined}>
-        f
-      </text>
-    </svg>
+    <section data-testid="labels-section">
+      <h4>Labels</h4>
+      <div className="label-chips">
+        {have.map((slot) => (
+          <button key={slot} className={"label-chip" + (slot === cur ? " active" : "")} title={`${SLOT_NAME[slot]} label: click to write`} onClick={() => { pick(slot); editArrowLabel(a.id, slot); }} data-testid={"label-chip-" + slot}>
+            <code>{a.labels[slot]!.text || " "}</code>
+          </button>
+        ))}
+        {editSlot && !a.labels[editSlot] && (
+          <span className="label-chip active new" data-testid={"label-chip-" + editSlot}>
+            <code>…</code>
+          </span>
+        )}
+        {free && !(editSlot && !a.labels[editSlot]) && (
+          <button className="label-chip add" title="Add a label" onClick={() => { pick(free); editArrowLabel(a.id, free); }} data-testid="label-add">
+            +
+          </button>
+        )}
+      </div>
+      {cur && l && (
+        <div className="label-opts" data-testid="label-opts">
+          <Seg<LabelSlot> value={cur} testid="label-side" onPick={moveTo} options={LABEL_SLOTS.map((s) => ({ v: s, label: SLOT_NAME[s], title: s === "mid" ? "On the arrow" : `${SLOT_NAME[s]} of the arrow` }))} />
+          <label className="check-row">
+            <input type="checkbox" checked={!!l.along} onChange={(e) => changeLabel(a, cur!, (x) => ({ ...x, along: e.target.checked || undefined }))} data-testid="label-aligned" />
+            <span>Aligned</span>
+          </label>
+          <div className="sliders">
+            <ArrowSlider label="Position" testid="label-pos" min={0} max={100} step={1} value={l.pos ?? a.pos} set={(x, v) => (x.id === a.id && x.labels[cur!] ? { ...x, labels: { ...x.labels, [cur!]: { ...x.labels[cur!]!, pos: v } } } : x)} />
+          </div>
+          <h4>Colour</h4>
+          <Swatches testid="label-swatches" value={l.color ?? a.style.color} onPick={(c) => changeLabel(a, cur!, (x) => ({ ...x, color: c && c !== a.style.color ? c : undefined }))} />
+          <h4 style={{ marginTop: 10 }}>Size</h4>
+          <Seg<number> value={l.size ?? 0} testid="label-size" onPick={(v) => changeLabel(a, cur!, (x) => ({ ...x, size: v ? (v as -1 | 1) : undefined }))} options={[
+              { v: -1, label: <span style={{ fontFamily: "Georgia, serif", fontSize: 9 }}>A</span>, title: "\\scriptscriptstyle" },
+              { v: 0, label: <span style={{ fontFamily: "Georgia, serif", fontSize: 11.5 }}>A</span>, title: "\\scriptstyle (tikz-cd's)" },
+              { v: 1, label: <span style={{ fontFamily: "Georgia, serif", fontSize: 15 }}>A</span>, title: "\\textstyle" },
+            ]} />
+        </div>
+      )}
+    </section>
   );
 }
 

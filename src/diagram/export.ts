@@ -10,7 +10,7 @@
 // arguments are the natural width and height (cm): \tikzfig{name} inputs it
 // and can scale it like a figure (the gaps are in \tikzfigunit).
 import { fmt } from "../tikz/export";
-import type { DTip, DiagArrow, Diagram, DLine } from "./model";
+import { labelMathStyle, type DTip, type DiagArrow, type Diagram, type DLine } from "./model";
 import { Layout } from "./layout";
 
 export const DIAG_MARKER = "%tikz-editor-diagram ";
@@ -56,8 +56,11 @@ function arrowOpts(a: DiagArrow, L: Layout, rc: (id: string) => string): string[
     if (slot === "right") lo.push("swap");
     if (slot === "mid") lo.push("description");
     if (l.along) lo.push("sloped");
-    if (a.pos !== 50) lo.push(`pos=${fmt(a.pos / 100)}`);
-    o.push(quote(l.text.trim()) + (lo.length ? `{${lo.join(",")}}` : ""));
+    const pos = l.pos ?? a.pos;
+    if (pos !== 50) lo.push(`pos=${fmt(pos / 100)}`);
+    if (l.color && l.color !== a.style.color) lo.push(`text=${l.color}`);
+    const text = l.size ? `${labelMathStyle(l.size)} ${l.text.trim()}` : l.text.trim();
+    o.push(quote(text) + (lo.length ? `{${lo.join(",")}}` : ""));
   }
   const st = a.style;
   o.push(...tipKeys(st.start, st.end, st.line));

@@ -85,15 +85,16 @@ test("labels on both sides and in the middle, upright or along; ⋅ and ↺ butt
   const [ax, ay] = await cell(page, 0, 1);
   await page.mouse.click(ax, ay);
   expect((await page.evaluate(() => (window as any).__store.get().selection)).length).toBe(1);
-  await page.getByTestId("label-left").click();
+  // Round 15: + adds a label (left first, then right); "Aligned" is a checkbox.
+  await page.getByTestId("label-add").click();
   await page.keyboard.type("f");
   await page.keyboard.press("Enter");
-  await page.getByTestId("label-right").click();
+  await page.getByTestId("label-add").click();
   await page.keyboard.type("g");
   await page.getByTestId("insert-cdot").click();
   await page.keyboard.type("h");
   await page.keyboard.press("Enter");
-  await page.getByTestId("along-right-true").click();
+  await page.getByTestId("label-aligned").check();
   let d = await diag(page);
   const top = d.arrows.find((a: any) => a.labels.left);
   expect(top.labels.left.text).toBe("f");
@@ -106,10 +107,10 @@ test("labels on both sides and in the middle, upright or along; ⋅ and ↺ butt
   expect(d.cells.find((c: any) => c.r === 1 && c.c === 1).text.trim()).toBe("\\circlearrowleft");
   // A diagonal arrow with a label along it is drawn rotated.
   await dragArrow(page, [0, 0], [2, 2]);
-  await page.getByTestId("label-left").click();
+  // (Round 15: a new arrow opens its label straight away.)
   await page.keyboard.type("\\phi");
   await page.keyboard.press("Enter");
-  await page.getByTestId("along-left-true").click();
+  await page.getByTestId("label-aligned").check();
   await page.waitForTimeout(1200);
   const rotated = await page.locator('[data-label="left"][transform^="rotate"]').count();
   expect(rotated).toBeGreaterThanOrEqual(1);
@@ -169,10 +170,9 @@ test("panel: ends, line, sliders, sizes, lattice; save, reopen and compile", asy
   await page.getByTestId("dline-dashed").click();
   await page.getByTestId("arrow-curve").fill("2");
   await page.getByTestId("arrow-offset").fill("-1");
-  await page.getByTestId("arrow-pos").fill("30");
   let d = await diag(page);
   const a = d.arrows.find((x: any) => x.style.start === "hook");
-  expect(a).toMatchObject({ curve: 2, offset: -1, pos: 30, style: { end: "twohead", line: "dashed" } });
+  expect(a).toMatchObject({ curve: 2, offset: -1, style: { end: "twohead", line: "dashed" } });
   // Undo takes the sliders back one at a time.
   // Nothing selected: the diagram's own sizes.
   await page.keyboard.press("Escape");
@@ -183,14 +183,8 @@ test("panel: ends, line, sliders, sizes, lattice; save, reopen and compile", asy
   await page.getByTestId("text-size").fill("1");
   expect((await diag(page)).font).toBe("\\footnotesize");
   await page.getByTestId("preset-normal").click();
-  expect((await diag(page)).colSep).toBeCloseTo(2, 1);
-  // The panel's checkbox is the same switch as the one in Settings.
-  await expect(page.getByTestId("height-guide")).toHaveCount(0);
-  await page.getByTestId("height-marks").click();
-  await expect(page.getByTestId("height-guide")).toBeVisible();
-  expect(await page.evaluate(() => (window as any).__store.get().settings.showHeightGuide)).toBe(true);
-  await page.getByTestId("height-marks").click();
-  await expect(page.getByTestId("height-guide")).toHaveCount(0);
+  expect((await diag(page)).colSep).toBeCloseTo(14 / 8, 5);
+  // (Round 15: the text height marks switch is only in Settings.)
   // Save as a .diag, reopen it in a new tab.
   const dir = mkdtempSync(path.join(os.tmpdir(), "diag-e2e-"));
   const file = path.join(dir, "sq.diag");

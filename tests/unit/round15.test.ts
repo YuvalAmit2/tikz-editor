@@ -56,3 +56,19 @@ describe("diagram sizes", async () => {
     expect(rowSepAt(NORMAL_SIZE, 20)).toBeCloseTo(d.rowSep);
   });
 });
+
+describe("arrow labels are their own things", async () => {
+  const { Layout } = await import("../../src/diagram/layout");
+  const { diagramToTikzcd } = await import("../../src/diagram/export");
+  const { emptyDiagram, newArrow } = await import("../../src/diagram/model");
+  it("each label has its own place, colour and size in the tikz-cd", () => {
+    const a = { ...newArrow("a", "b"), labels: { left: { text: "f", pos: 30, color: "red", size: 1 as const }, mid: { text: "g" } } };
+    const d = { ...emptyDiagram(14), cells: [{ id: "a", r: 0, c: 0, text: "A" }, { id: "b", r: 0, c: 1, text: "B" }], arrows: [a] };
+    const L = new Layout(d, { cell: () => ({ w: 0.3, h: 0.3 }), label: () => ({ w: 0.2, h: 0.2 }) });
+    const t = diagramToTikzcd(d, L);
+    expect(t).toContain('"\\textstyle f"{pos=0.3,text=red}');
+    expect(t).toContain('"g"{description}');
+    const g = L.arrow(a)!;
+    expect(g.labels.find((l) => l.slot === "left")!.c.x).toBeLessThan(g.labels.find((l) => l.slot === "mid")!.c.x);
+  });
+});

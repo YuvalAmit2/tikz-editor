@@ -50,9 +50,11 @@ export function diagDown(e: DEvent) {
   // Busy: something selected or being written; a click on empty space then
   // only clears that (it doesn't start a new cell).
   const busy = s.selection.length > 0 || !!s.editingLabel;
-  // Finishes the edit (the text panel commits it when this changes).
-  if (s.editingLabel) store.set({ editingLabel: null });
   const h = hover(e.world);
+  // Finishes the edit (the text panel commits it when this changes), unless
+  // the click is on the cell being written in (then only a drag ends it).
+  const here = !!h.cell && s.editingLabel === "cell:" + h.cell.id;
+  if (s.editingLabel && !here) store.set({ editingLabel: null });
   const a = pickArrow(e.world, h);
   if (a) {
     const sel = s.selection;
@@ -97,6 +99,7 @@ export function diagMove(e: DEvent) {
   switch (drag.kind) {
     case "arrow": {
       if (!drag.moved && !far(drag.down)) return;
+      if (!drag.moved && s.editingLabel) store.set({ editingLabel: null });
       drag.moved = true;
       const same = h.r === drag.from.r && h.c === drag.from.c;
       store.set({ diagDrag: { from: drag.from, to: e.world, target: same ? null : { r: h.r, c: h.c } } });
@@ -104,6 +107,7 @@ export function diagMove(e: DEvent) {
     }
     case "move": {
       if (!drag.moved && !far(drag.down)) return;
+      if (!drag.moved && s.editingLabel) store.set({ editingLabel: null });
       drag.moved = true;
       const dr = h.r - drag.from.r;
       const dc = h.c - drag.from.c;

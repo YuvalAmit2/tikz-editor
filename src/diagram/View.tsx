@@ -187,9 +187,32 @@ function ArrowView({ a, L, d, z }: { a: DiagArrow; L: Layout; d: Diagram; z: num
     const l = Math.hypot(v.x, v.y) || 1;
     return { x: (v.x / l) * s, y: (v.y / l) * s };
   };
+  // A label in the middle breaks the line: a gap square to the arrow, as
+  // wide as the label is along it (not a box, which looks sheared on a slant).
+  const mids = g.labels.filter((l) => l.slot === "mid");
+  const maskId = mids.length ? "cut-" + a.id : undefined;
+  let mask: React.ReactElement | null = null;
+  if (maskId) {
+    const xs = b.map((p) => p.x), ys = b.map((p) => p.y);
+    const m = 1;
+    mask = (
+      <mask id={maskId} maskUnits="userSpaceOnUse" x={Math.min(...xs) - m} y={Math.min(...ys) - m} width={Math.max(...xs) - Math.min(...xs) + 2 * m} height={Math.max(...ys) - Math.min(...ys) + 2 * m}>
+        <rect x={Math.min(...xs) - m} y={Math.min(...ys) - m} width={Math.max(...xs) - Math.min(...xs) + 2 * m} height={Math.max(...ys) - Math.min(...ys) + 2 * m} fill="white" />
+        {mids.map((l) => {
+          const rel = l.angle ? 0 : l.dir;
+          const along = Math.abs(Math.cos(rel)) * l.size.w + Math.abs(Math.sin(rel)) * l.size.h;
+          const gap = along + 2 * 0.06;
+          const across = 4 * lw + 1;
+          const deg = (l.dir * 180) / Math.PI;
+          return <rect key={l.slot} x={l.c.x - gap / 2} y={l.c.y - across / 2} width={gap} height={across} fill="black" transform={`rotate(${deg} ${l.c.x} ${l.c.y})`} />;
+        })}
+      </mask>
+    );
+  }
   return (
     <g data-arrow={a.id}>
-      {line}
+      {mask}
+      <g mask={maskId ? `url(#${maskId})` : undefined}>{line}</g>
       <Tip kind={st.end} p={b[3]} u={unit(tEnd, 1)} travel={unit(tEnd, 1)} lw={ptToCm(st.width)} z={z} col={col} dbl={dbl} />
       <Tip kind={st.start} p={b[0]} u={unit(tStart, -1)} travel={unit(tStart, 1)} lw={ptToCm(st.width)} z={z} col={col} dbl={dbl} />
       {g.labels.map((l) => {

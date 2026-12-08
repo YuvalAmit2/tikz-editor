@@ -5,7 +5,7 @@ import { labelInkSize, labelStore, nodePointForInk, setExtraLabels } from "../la
 import { DEFAULT_STYLE, type LabelObj, type Vec } from "../model/types";
 import { store } from "../store";
 import { Layout, type Measure } from "./layout";
-import type { DiagArrow, DiagCell, Diagram, LabelSlot } from "./model";
+import { labelMathStyle, type DiagArrow, type DiagCell, type Diagram, type LabelSlot } from "./model";
 
 /** The label placed so its ink (what you see) is centred on p: cells and
  *  arrows are laid out with the ink boxes, so a \bullet sits in the middle of
@@ -20,9 +20,11 @@ export function cellLabel(d: Diagram, c: DiagCell, p: Vec = { x: 0, y: 0 }): Lab
 
 /** Arrow labels are \scriptstyle, as in tikz-cd. */
 export function arrowLabel(d: Diagram, a: DiagArrow, slot: LabelSlot, p: Vec = { x: 0, y: 0 }): LabelObj {
-  const t = a.labels[slot]?.text ?? "";
-  const text = t.trim() && !hasMathDelimiters(t) ? "\\scriptstyle " + t : t;
-  return inkCentred({ id: `lab:${a.id}:${slot}`, type: "label", p, text, textMode: false, anchor: "center", font: d.font, style: { ...DEFAULT_STYLE, stroke: a.style.color }, ...(slot === "mid" ? { bg: true } : {}) }, p);
+  const l = a.labels[slot];
+  const t = l?.text ?? "";
+  const text = t.trim() && !hasMathDelimiters(t) ? labelMathStyle(l?.size) + " " + t : t;
+  // A middle label's gap in the line is cut by the arrow (View), square to it.
+  return inkCentred({ id: `lab:${a.id}:${slot}`, type: "label", p, text, textMode: false, anchor: "center", font: d.font, style: { ...DEFAULT_STYLE, stroke: l?.color ?? a.style.color } }, p);
 }
 
 export function allLabels(d: Diagram): LabelObj[] {

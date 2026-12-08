@@ -996,3 +996,10 @@ button {
 .slider-row.no-value { grid-template-columns: 58px 1fr; }
 .slider-row .ticked { position: relative; display: block; padding-bottom: 5px; }
 .slider-row .ticked .mid-tick { position: absolute; bottom: 0; width: 1.5px; height: 5px; margin-left: -0.75px; background: #9aa1ad; border-radius: 1px; pointer-events: none; }
+/* Diagram arrow labels: one chip per label, + for another; the picked label's options below. */
+.label-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.label-chip { min-width: 34px; max-width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: white; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; color: inherit; }
+.label-chip.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.label-chip.add { color: var(--muted, #777); font-size: 15px; }
+.label-opts { display: flex; flex-direction: column; gap: 6px; }
+.label-opts h4 { margin: 4px 0 0; }

@@ -11,7 +11,7 @@ export function commitDiagram(d: Diagram, extra: Parameters<typeof store.commit>
   store.commit({ ...store.get().scene, diagram: d }, extra);
 }
 
-/** Style for new arrows (the last one picked in the panel with nothing selected). */
+/** Style for new arrows (the last one picked in the panel). */
 let newStyle: ArrowStyle = { ...DEFAULT_ARROW_STYLE };
 export const newArrowStyle = () => newStyle;
 
@@ -89,8 +89,9 @@ export function changeArrows(f: (a: DiagArrow) => DiagArrow, styleOnly?: Partial
   const d = diagram();
   if (!d) return;
   const sel = new Set(selectedArrows(d).map((a) => a.id));
+  // New arrows take the look last picked.
+  if (styleOnly) newStyle = { ...newStyle, ...styleOnly };
   if (!sel.size) {
-    if (styleOnly) newStyle = { ...newStyle, ...styleOnly };
     store.set({ style: { ...store.get().style } }); // redraw the panel
     return;
   }
