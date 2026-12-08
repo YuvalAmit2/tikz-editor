@@ -147,8 +147,10 @@ function ArrowView({ a, L, d, z }: { a: DiagArrow; L: Layout; d: Diagram; z: num
   const dbl = st.line === "double";
   const b = bezSlice(g.bez, g.t0, g.t1);
   const len = g.length * (g.t1 - g.t0);
-  // Pull the line back under tips that have a point, so its end doesn't poke out.
-  const tipLen = (t: DTip) => (t === "arrow" || t === "twohead" ? ptToCm(1.2) + lw * (dbl ? 2 : 1) : 0);
+  // The heads are open (tikz-cd's "to"): the line runs right up to the
+  // point, pulled back only by its own half width so its end doesn't poke
+  // out past it. A double line stops a little earlier, inside the head.
+  const tipLen = (t: DTip) => (t === "arrow" || t === "twohead" ? (dbl ? ptToCm(1.2) + lw * 2 : lw * 0.6) : 0);
   const body = len > 1e-6 ? bezSlice(b, Math.min(0.45, tipLen(st.start) / len), 1 - Math.min(0.45, tipLen(st.end) / len)) : b;
   let line: React.ReactElement;
   if (st.line === "squiggly") line = <path d={squiggle(body, ptToCm(st.width))} fill="none" stroke={col} strokeWidth={lw} strokeLinejoin="round" />;
@@ -186,33 +188,62 @@ function ArrowView({ a, L, d, z }: { a: DiagArrow; L: Layout; d: Diagram; z: num
   );
 }
 
-/** A wavy line along a cubic (tikz-cd's squiggly). */
+/** A wavy line along a cubic (tikz-cd's squiggly): smooth, one cubic per
+ *  half wave (the sine's peaks and zero crossings, with their slopes). */
 function squiggle(b: Bez, lw: number): string {
-  const N = 200;
-  const pts: Vec[] = [];
-  let acc = 0;
-  let prev = bezPoint(b, 0);
   const wl = Math.max(9.25 * lw, ptToCm(3.2));
   const amp = Math.max(1.9 * lw, ptToCm(0.8));
-  let total = 0;
+  // Arc length table along the curve.
+  const N = 400;
+  const ts: number[] = [0];
+  const ls: number[] = [0];
+  let prev = bezPoint(b, 0);
   for (let i = 1; i <= N; i++) {
     const q = bezPoint(b, i / N);
-    total += Math.hypot(q.x - prev.x, q.y - prev.y);
+    ls.push(ls[i - 1] + Math.hypot(q.x - prev.x, q.y - prev.y));
+    ts.push(i / N);
     prev = q;
   }
-  prev = bezPoint(b, 0);
+  const total = ls[N];
+  const tAt = (l: number) => {
+    let i = 1;
+    while (i < N && ls[i] < l) i++;
+    const f = ls[i] > ls[i - 1] ? (l - ls[i - 1]) / (ls[i] - ls[i - 1]) : 0;
+    return ts[i - 1] + f * (ts[i] - ts[i - 1]);
+  };
   const pad = Math.min(total / 4, 6 * lw);
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
+  // The waves fit a whole number of half waves into the middle part.
+  const span = total - 2 * pad;
+  const halves = Math.max(0, Math.round((2 * span) / wl));
+  const h = halves ? span / halves : 0;
+  // A point on the wave at arc length l (offset k along the normal), and its tangent.
+  const at = (l: number) => {
+    const t = tAt(l);
     const q = bezPoint(b, t);
-    acc += Math.hypot(q.x - prev.x, q.y - prev.y);
-    prev = q;
     const T = bezTangent(b, t);
-    const l = Math.hypot(T.x, T.y) || 1;
-    const k = acc < pad || acc > total - pad ? 0 : Math.sin(((acc - pad) / wl) * 2 * Math.PI) * amp;
-    pts.push({ x: q.x - (T.y / l) * k, y: q.y + (T.x / l) * k });
+    const n = Math.hypot(T.x, T.y) || 1;
+    const u = { x: T.x / n, y: T.y / n };
+    const ph = l < pad || l > total - pad || !h ? 0 : ((l - pad) / h) * Math.PI;
+    const k = Math.sin(ph) * amp;
+    const dk = l < pad || l > total - pad || !h ? 0 : (Math.cos(ph) * amp * Math.PI) / h; // dk/dl
+    return { p: { x: q.x - u.y * k, y: q.y + u.x * k }, d: { x: u.x - u.y * dk, y: u.y + u.x * dk } };
+  };
+  // Stations: start, every quarter wave in the middle, end.
+  const st: number[] = [0];
+  if (h) for (let i = 0; i <= 2 * halves; i++) st.push(pad + (i * h) / 2);
+  st.push(total);
+  let path = "";
+  let A = at(0);
+  path += `M${A.p.x},${A.p.y}`;
+  for (let i = 1; i < st.length; i++) {
+    const dl = st[i] - st[i - 1];
+    if (dl <= 1e-9) continue;
+    const B = at(st[i]);
+    const k = dl / 3;
+    path += ` C${A.p.x + A.d.x * k},${A.p.y + A.d.y * k} ${B.p.x - B.d.x * k},${B.p.y - B.d.y * k} ${B.p.x},${B.p.y}`;
+    A = B;
   }
-  return pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
+  return path;
 }
 
 /** A tip at p; u points out of the arrow there, travel along the arrow. */

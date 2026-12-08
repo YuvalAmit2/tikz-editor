@@ -1,21 +1,28 @@
 // A diagram's text (cells, arrow labels) goes through the same LaTeX label
 // compiler as figure labels: each is a label object that isn't in the scene.
 import { hasMathDelimiters } from "../labels/mode";
-import { labelInkSize, labelStore, setExtraLabels } from "../labels/render";
+import { labelInkSize, labelStore, nodePointForInk, setExtraLabels } from "../labels/render";
 import { DEFAULT_STYLE, type LabelObj, type Vec } from "../model/types";
 import { store } from "../store";
 import { Layout, type Measure } from "./layout";
 import type { DiagArrow, DiagCell, Diagram, LabelSlot } from "./model";
 
+/** The label placed so its ink (what you see) is centred on p: cells and
+ *  arrows are laid out with the ink boxes, so a \bullet sits in the middle of
+ *  its cell and on the arrows' line, however its TeX box lies around it. */
+function inkCentred(o: LabelObj, p: Vec): LabelObj {
+  return { ...o, p: nodePointForInk(o, p, "center"), inkAt: p };
+}
+
 export function cellLabel(d: Diagram, c: DiagCell, p: Vec = { x: 0, y: 0 }): LabelObj {
-  return { id: "cell:" + c.id, type: "label", p, text: c.text, textMode: false, anchor: "center", font: c.font ?? d.font, style: { ...DEFAULT_STYLE, stroke: c.color ?? "black" } };
+  return inkCentred({ id: "cell:" + c.id, type: "label", p, text: c.text, textMode: false, anchor: "center", font: c.font ?? d.font, style: { ...DEFAULT_STYLE, stroke: c.color ?? "black" } }, p);
 }
 
 /** Arrow labels are \scriptstyle, as in tikz-cd. */
 export function arrowLabel(d: Diagram, a: DiagArrow, slot: LabelSlot, p: Vec = { x: 0, y: 0 }): LabelObj {
   const t = a.labels[slot]?.text ?? "";
   const text = t.trim() && !hasMathDelimiters(t) ? "\\scriptstyle " + t : t;
-  return { id: `lab:${a.id}:${slot}`, type: "label", p, text, textMode: false, anchor: "center", font: d.font, style: { ...DEFAULT_STYLE, stroke: a.style.color }, ...(slot === "mid" ? { bg: true } : {}) };
+  return inkCentred({ id: `lab:${a.id}:${slot}`, type: "label", p, text, textMode: false, anchor: "center", font: d.font, style: { ...DEFAULT_STYLE, stroke: a.style.color }, ...(slot === "mid" ? { bg: true } : {}) }, p);
 }
 
 export function allLabels(d: Diagram): LabelObj[] {
