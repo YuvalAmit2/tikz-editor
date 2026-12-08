@@ -74,19 +74,37 @@ export interface Diagram {
 
 export const DEFAULT_ARROW_STYLE: ArrowStyle = { color: "black", width: 0.6, line: "solid", start: "none", end: "arrow" };
 
-/** About seven empty cells across the text width. */
-export function emptyDiagram(textWidthCm = 15.9): Diagram {
-  const colSep = round2(textWidthCm / 7);
-  return { lattice: "square", colSep, rowSep: round2(colSep * 0.8), font: "", cells: [], arrows: [] };
+/** The sizes the Row sep and Col sep sliders offer, as how many empty cells
+ *  fit down the text height and across the text width. Whole numbers, so
+ *  empty cells line up with the page marks (an even count down: the half
+ *  text height mark too). The middle one is the normal size. */
+export const COLS_ACROSS = [12, 11, 10, 9, 8, 7, 6, 5, 4];
+export const ROWS_DOWN = [24, 22, 20, 18, 16, 14, 12, 10, 8];
+export const NORMAL_SIZE = 4;
+
+export const colSepAt = (i: number, textWidthCm: number) => textWidthCm / COLS_ACROSS[i];
+export const rowSepAt = (i: number, textHeightCm: number) => textHeightCm / ROWS_DOWN[i];
+/** The slider step nearest to a size. */
+export function sizeStep(sep: number, total: number, counts: number[]): number {
+  let best = 0;
+  counts.forEach((n, i) => {
+    if (Math.abs(total / n - sep) < Math.abs(total / counts[best] - sep)) best = i;
+  });
+  return best;
+}
+
+/** Normal size: eight empty cells across the text width, sixteen down its height. */
+export function emptyDiagram(textWidthCm = 15.9, textHeightCm = 23.9): Diagram {
+  return { lattice: "square", colSep: colSepAt(NORMAL_SIZE, textWidthCm), rowSep: rowSepAt(NORMAL_SIZE, textHeightCm), font: "", cells: [], arrows: [] };
 }
 
 export const round2 = (x: number) => Math.round(x * 100) / 100;
 
-/** Size presets: (cell across, cell down, text size), relative to the text width. */
-export const SIZE_PRESETS: { name: string; across: number; font: FontSize }[] = [
-  { name: "Small", across: 10, font: "\\footnotesize" },
-  { name: "Normal", across: 7, font: "" },
-  { name: "Large", across: 5, font: "\\large" },
+/** Size presets: a slider step (both seps) and a text size. */
+export const SIZE_PRESETS: { name: string; step: number; font: FontSize }[] = [
+  { name: "Small", step: 2, font: "\\footnotesize" },
+  { name: "Normal", step: NORMAL_SIZE, font: "" },
+  { name: "Large", step: 6, font: "\\large" },
 ];
 
 export function newArrow(from: string, to: string, style: ArrowStyle = DEFAULT_ARROW_STYLE): DiagArrow {

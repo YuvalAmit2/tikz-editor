@@ -59,3 +59,53 @@ test("bullets sit in the middle of their cells, on the arrow's line; the head to
   expect(Math.abs(line.x + line.width / 2 - want[0])).toBeLessThan(1.5);
   await page.screenshot({ path: "test-results/round15-bullets.png" });
 });
+
+async function put(page: Page, cells: [number, number, string][], arrows: [number, number][] = []) {
+  await page.evaluate(([cells, arrows]) => {
+    const s = (window as any).__store;
+    const d = s.get().scene.diagram;
+    const cs = (cells as any[]).map(([r, c, text], i) => ({ id: "c" + i, r, c, text }));
+    const as = (arrows as any[]).map(([a, b], i) => ({ id: "a" + i, from: "c" + a, to: "c" + b, style: { color: "black", width: 0.6, line: "solid", start: "none", end: "arrow" }, labels: {}, pos: 50, offset: 0, curve: 0, shorten: [0, 100] }));
+    s.commit({ ...s.get().scene, diagram: { ...d, cells: cs, arrows: as } });
+  }, [cells, arrows] as any);
+}
+
+test("sliders: a few steps, normal in the middle with a tick, no values; marks on cell edges", async ({ page }) => {
+  await setup(page);
+  await newDiagram(page, 25);
+  let d = await diag(page);
+  expect(d.colSep).toBeCloseTo(15.9 / 8, 5);
+  expect(d.rowSep).toBeCloseTo(23.9 / 16, 5);
+  for (const id of ["row-sep", "col-sep", "text-size"]) {
+    const el = page.getByTestId(id);
+    expect(await el.getAttribute("max")).toBe(id === "text-size" ? "6" : "8");
+    await expect(page.getByTestId(id + "-tick")).toBeVisible();
+    expect(await el.inputValue()).toBe(id === "text-size" ? "3" : "4");
+  }
+  await expect(page.locator(".slider-value")).toHaveCount(0);
+  await expect(page.getByTestId("height-marks")).toHaveCount(0);
+  // Smallest and largest steps.
+  await page.getByTestId("col-sep").fill("0");
+  d = await diag(page);
+  expect(d.colSep).toBeCloseTo(15.9 / 12, 5);
+  await page.getByTestId("col-sep").fill("8");
+  d = await diag(page);
+  expect(d.colSep).toBeCloseTo(15.9 / 4, 5);
+  await page.getByTestId("col-sep").fill("4");
+  // Marks: baseline, ⅓, ½, text height, upward; on row edges.
+  await page.evaluate(() => { const s = (window as any).__store; s.set({ settings: { ...s.get().settings, showHeightGuide: true } }); });
+  await put(page, [[0, 0, "A"], [0, 2, "B"], [2, 0, "C"], [2, 2, "D"]], [[0, 1], [0, 2], [1, 3], [2, 3]]);
+  await page.evaluate(() => (window as any).__store.set({ view: { cx: 6, cy: -8, zoom: 25 } }));
+  await settle(page);
+  const ys: Record<string, number> = {};
+  for (const m of ["baseline", "⅓", "½", "text height"]) ys[m] = Number(await page.locator(`[data-mark="${m}"]`).getAttribute("y1"));
+  expect(ys["baseline"]).toBeGreaterThan(ys["⅓"]);
+  expect(ys["⅓"]).toBeGreaterThan(ys["½"]);
+  expect(ys["½"]).toBeGreaterThan(ys["text height"]);
+  // The baseline and the ½ mark lie on grid lines (row edges).
+  const gridYs = await page.evaluate(() => [...document.querySelectorAll('[data-testid="diagram-grid"] line')].map((l) => l.getBoundingClientRect()).filter((r) => r.height < 2).map((r) => r.y + r.height / 2));
+  const canvasTop = (await page.getByTestId("canvas").boundingBox())!.y;
+  for (const m of ["baseline", "½"]) expect(Math.min(...gridYs.map((y) => Math.abs(y - canvasTop - ys[m])))).toBeLessThan(1.5);
+  await page.screenshot({ path: "test-results/round15-marks.png" });
+  await page.evaluate(() => { const s = (window as any).__store; s.set({ settings: { ...s.get().settings, showHeightGuide: false } }); });
+});

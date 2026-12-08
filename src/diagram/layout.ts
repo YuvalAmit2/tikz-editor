@@ -1,7 +1,6 @@
-// Where cells and arrows go. Each column is as wide as its widest cell plus
-// half an empty cell (an empty column is one empty cell, colSep, wide), so
-// small content shrinks its column down to half a cell and big content grows
-// it; rows likewise. Column 0 / row 0 sit at the origin; rows go down.
+// Where cells and arrows go. Each column is one empty cell (colSep) wide, or
+// its widest cell plus half an empty cell when that's more: big content grows
+// its column, small content never shrinks it; rows likewise. Column 0 / row 0 sit at the origin; rows go down.
 // Arrows are drawn as TikZ draws a "bend left" edge between two nodes.
 import type { Vec } from "../model/types";
 import type { DiagArrow, DiagCell, Diagram, LabelSlot } from "./model";
@@ -65,8 +64,10 @@ export class Layout {
       colMax.set(c.c, Math.max(colMax.get(c.c) ?? 0, s.w));
       rowMax.set(c.r, Math.max(rowMax.get(c.r) ?? 0, s.h));
     }
-    for (const [c, w] of colMax) this.colUnit.set(c, hex ? (w + d.colSep / 2) / 2 : w + d.colSep / 2);
-    for (const [r, h] of rowMax) this.rowUnit.set(r, h + d.rowSep / 2);
+    // A cell is never smaller than an empty one (small text, a \bullet, doesn't
+    // pull its neighbours in); text wider than half a cell widens it.
+    for (const [c, w] of colMax) this.colUnit.set(c, Math.max(d.colSep, w + d.colSep / 2) / (hex ? 2 : 1));
+    for (const [r, h] of rowMax) this.rowUnit.set(r, Math.max(d.rowSep, h + d.rowSep / 2));
     const cs = d.cells.map((c) => c.c);
     const rs = d.cells.map((c) => c.r);
     this.lo = Math.min(0, ...cs);
@@ -115,6 +116,25 @@ export class Layout {
     const h = this.ru(r);
     const p = { x: this.x(c), y: this.y(r) };
     return { minX: p.x - w / 2, maxX: p.x + w / 2, minY: p.y - h / 2, maxY: p.y + h / 2 };
+  }
+
+  /** The column edge nearest to x (on the hexagonal lattice: a hexagon's side). */
+  colEdgeNear(x: number): number {
+    const hex = this.d.lattice === "hex";
+    const step = hex ? this.d.colSep / 2 : this.d.colSep;
+    const c0 = Math.round(x / step);
+    let best = Infinity;
+    for (let c = c0 - 40; c <= c0 + 40; c++) {
+      const e = hex ? this.x(c) : this.x(c) - this.cu(c) / 2;
+      if (Math.abs(e - x) < Math.abs(best - x)) best = e;
+    }
+    return best;
+  }
+
+  /** The bottom edge of the lowest row in use (row 0 when empty). */
+  bottomEdge(): number {
+    const r = Math.max(0, ...this.d.cells.map((c) => c.r));
+    return this.y(r) - this.ru(r) / 2;
   }
 
   /** The size of a cell's text (null: empty). */

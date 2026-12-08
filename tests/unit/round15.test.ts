@@ -32,3 +32,27 @@ describe("lines stay above fills", async () => {
     expect(restrokesAfter(objs, 0)).toEqual([]);
   });
 });
+
+describe("diagram sizes", async () => {
+  const { Layout } = await import("../../src/diagram/layout");
+  const { emptyDiagram, colSepAt, rowSepAt, sizeStep, COLS_ACROSS, ROWS_DOWN, NORMAL_SIZE } = await import("../../src/diagram/model");
+  it("nine steps, normal in the middle; cells never shrink below an empty one", () => {
+    expect(COLS_ACROSS).toHaveLength(9);
+    expect(ROWS_DOWN).toHaveLength(9);
+    expect(NORMAL_SIZE).toBe(4);
+    expect(colSepAt(0, 15.9)).toBeGreaterThan(1.2);
+    expect(colSepAt(8, 15.9)).toBeLessThan(4.1);
+    // Whole numbers of cells across / down (so the page marks fall on edges); even down.
+    expect(ROWS_DOWN.every((n) => n % 2 === 0)).toBe(true);
+    expect(sizeStep(colSepAt(6, 14), 14, COLS_ACROSS)).toBe(6);
+    const d = { ...emptyDiagram(14, 20), cells: [{ id: "a", r: 0, c: 0, text: "\\bullet" }, { id: "b", r: 1, c: 1, text: "X" }] };
+    const small = new Layout(d, { cell: () => ({ w: 0.1, h: 0.1 }), label: () => null });
+    expect(small.cu(0)).toBeCloseTo(d.colSep);
+    expect(small.ru(0)).toBeCloseTo(d.rowSep);
+    expect(small.x(1) - small.x(0)).toBeCloseTo(d.colSep);
+    const big = new Layout(d, { cell: () => ({ w: 3, h: 2 }), label: () => null });
+    expect(big.cu(0)).toBeGreaterThan(d.colSep);
+    expect(big.ru(0)).toBeGreaterThan(d.rowSep);
+    expect(rowSepAt(NORMAL_SIZE, 20)).toBeCloseTo(d.rowSep);
+  });
+});

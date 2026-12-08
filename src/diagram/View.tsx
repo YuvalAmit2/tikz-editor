@@ -62,13 +62,18 @@ function CellGrid({ L, z, view }: { L: Layout; z: number; view: { minX: number; 
   if ((r1 - r0) * (c1 - c0) > 6000) return null;
   const st = { stroke: "#c4c8cf", strokeWidth: 1 / z, strokeDasharray: `${5 / z} ${4 / z}` };
   if (d.lattice === "square") {
+    // The dashes are fixed to the drawing (each line starts on a whole
+    // dash period), so they move with it when the view moves.
+    const per = 9 / z;
+    const y0 = Math.floor(view.minY / per) * per;
+    const x0 = Math.floor(view.minX / per) * per;
     for (let c = c0; c <= c1; c++) {
       const x = L.x(c) - L.cu(c) / 2;
-      out.push(<line key={"c" + c} x1={x} x2={x} y1={view.minY} y2={view.maxY} {...st} />);
+      out.push(<line key={"c" + c} x1={x} x2={x} y1={y0} y2={view.maxY} {...st} />);
     }
     for (let r = r0; r <= r1; r++) {
       const y = L.y(r) + L.ru(r) / 2;
-      out.push(<line key={"r" + r} x1={view.minX} x2={view.maxX} y1={y} y2={y} {...st} />);
+      out.push(<line key={"r" + r} x1={x0} x2={view.maxX} y1={y} y2={y} {...st} />);
     }
   } else {
     // Hexagons tiling the plane, one per cell. Each hexagon adds its upper

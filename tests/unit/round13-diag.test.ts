@@ -39,15 +39,16 @@ describe("diagram layout", () => {
   it("sizes columns by their text, empty ones by col sep", () => {
     const d = sample();
     const L = new Layout(d, M);
-    // Column 0 has "A" (0.2 wide): 0.2 + colSep/2; column 1 is empty: colSep.
-    expect(L.cu(0)).toBeCloseTo(0.2 + d.colSep / 2);
+    // Column 0 has "A" (0.2 wide): small text doesn't shrink it (round 15); column 1 is empty: colSep.
+    expect(L.cu(0)).toBeCloseTo(d.colSep);
+    expect(new Layout(d, { ...M, cell: () => ({ w: d.colSep * 2, h: 0.3 }) }).cu(0)).toBeCloseTo(d.colSep * 2.5);
     expect(L.cu(1)).toBeCloseTo(d.colSep);
     expect(L.x(2) - L.x(0)).toBeCloseTo((L.cu(0) + L.cu(2)) / 2 + L.cu(1));
     // Shrinking col sep brings A and B closer.
     const L2 = new Layout({ ...d, colSep: d.colSep / 2 }, M);
     expect(L2.x(2) - L2.x(0)).toBeLessThan(L.x(2) - L.x(0));
-    // The default: about 7 empty cells across the text width.
-    expect(emptyDiagram(14).colSep * 7).toBeCloseTo(14, 1);
+    // The default (round 15): 8 empty cells across the text width.
+    expect(emptyDiagram(14).colSep * 8).toBeCloseTo(14, 5);
   });
 
   it("finds cells under points, also on the hexagonal lattice", () => {

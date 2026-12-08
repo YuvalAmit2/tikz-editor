@@ -992,3 +992,7 @@ button {
 .ends-grid .col button:nth-child(3n) { border-right: none; }
 .ends-grid .col button:nth-child(n + 4) { border-bottom: none; }
 .ends-grid .col button.active { background: var(--accent-soft); color: var(--accent); }
+/* Sliders with a few steps: no value shown, a tick under the normal size. */
+.slider-row.no-value { grid-template-columns: 58px 1fr; }
+.slider-row .ticked { position: relative; display: block; padding-bottom: 5px; }
+.slider-row .ticked .mid-tick { position: absolute; bottom: 0; width: 1.5px; height: 5px; margin-left: -0.75px; background: #9aa1ad; border-radius: 1px; pointer-events: none; }

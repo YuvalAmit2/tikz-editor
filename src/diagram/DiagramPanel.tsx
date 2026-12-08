@@ -2,14 +2,13 @@
 // selected cells' colour and size, the selected arrows' style (ends and line
 // laid out as in quiver: start | line | end), labels and placement.
 import { useRef } from "react";
-import { saveSettings } from "../actions";
 import { saveSelectionToLibrary } from "../library";
 import { FONT_SIZES, LINE_WIDTHS, type FontSize } from "../model/types";
 import type { Scene } from "../model/types";
 import { store, useStore } from "../store";
 import { K, Seg, Swatches } from "../ui/StylePanel";
 import { changeArrows, changeCells, deleteDiagSelection, editArrowLabel, newArrowStyle, setArrowStyle, setDiagram } from "./actions";
-import { LABEL_SLOTS, SIZE_PRESETS, round2, type DLine, type DTip, type DiagArrow, type Diagram, type LabelSlot } from "./model";
+import { COLS_ACROSS, LABEL_SLOTS, NORMAL_SIZE, ROWS_DOWN, SIZE_PRESETS, colSepAt, rowSepAt, sizeStep, type DLine, type DTip, type DiagArrow, type Diagram, type LabelSlot } from "./model";
 
 const FONT_GLYPH = (i: number) => <span style={{ fontFamily: "Georgia, serif", fontSize: [9, 10.5, 12, 13.5, 15, 17, 19.5][i] }}>A</span>;
 
@@ -84,10 +83,11 @@ export function DiagramPanel() {
   );
 }
 
-/** Grid, sizes and the page marks. */
+/** Grid and sizes. Row sep, col sep and text size are sliders of a few
+ *  steps with the normal size in the middle (a tick marks it). */
 function DiagramSection({ d }: { d: Diagram }) {
   const tw = useStore((s) => s.settings.textWidthCm);
-  const marks = useStore((s) => s.settings.showHeightGuide);
+  const th = useStore((s) => s.settings.textHeightCm);
   const fi = Math.max(0, FONT_SIZES.indexOf(d.font));
   return (
     <section>
@@ -96,21 +96,17 @@ function DiagramSection({ d }: { d: Diagram }) {
           { v: "hex", label: "Hexagonal", title: "Hexagonal lattice" },
         ]} />
       <div className="sliders">
-        <Slider label="Row sep" testid="row-sep" min={0.3} max={5} step={0.05} value={d.rowSep} show={`${d.rowSep.toFixed(2)} cm`} onChange={(v) => ({ ...d, rowSep: round2(v) })} />
-        <Slider label="Col sep" testid="col-sep" min={0.3} max={5} step={0.05} value={d.colSep} show={`${d.colSep.toFixed(2)} cm`} onChange={(v) => ({ ...d, colSep: round2(v) })} />
-        <Slider label="Text" testid="text-size" min={0} max={FONT_SIZES.length - 1} step={1} value={fi} show={(FONT_SIZES[fi] || "\\normalsize").slice(1)} onChange={(v) => ({ ...d, font: FONT_SIZES[Math.round(v)] })} />
+        <Slider label="Row sep" testid="row-sep" min={0} max={ROWS_DOWN.length - 1} step={1} mid={NORMAL_SIZE} value={sizeStep(d.rowSep, th, ROWS_DOWN)} onChange={(v) => ({ ...d, rowSep: rowSepAt(v, th) })} />
+        <Slider label="Col sep" testid="col-sep" min={0} max={COLS_ACROSS.length - 1} step={1} mid={NORMAL_SIZE} value={sizeStep(d.colSep, tw, COLS_ACROSS)} onChange={(v) => ({ ...d, colSep: colSepAt(v, tw) })} />
+        <Slider label="Text" testid="text-size" min={0} max={FONT_SIZES.length - 1} step={1} mid={FONT_SIZES.indexOf("")} value={fi} onChange={(v) => ({ ...d, font: FONT_SIZES[Math.round(v)] })} />
       </div>
       <div className="presets-row" data-testid="size-presets">
         {SIZE_PRESETS.map((p) => (
-          <button key={p.name} className="text-btn" title={`About ${p.across} empty cells across the text width`} onClick={() => setDiagram({ colSep: tw / p.across, rowSep: (tw / p.across) * 0.8, font: p.font })} data-testid={"preset-" + p.name.toLowerCase()}>
+          <button key={p.name} className="text-btn" onClick={() => setDiagram({ colSep: colSepAt(p.step, tw), rowSep: rowSepAt(p.step, th), font: p.font })} data-testid={"preset-" + p.name.toLowerCase()}>
             {p.name}
           </button>
         ))}
       </div>
-      <label className="check-row" title="Lines at a third, half and the whole of the text height (Settings)">
-        <input type="checkbox" checked={marks} onChange={(e) => void saveSettings({ ...store.get().settings, showHeightGuide: e.target.checked })} data-testid="height-marks" />
-        <span>Text height marks</span>
-      </label>
     </section>
   );
 }
@@ -118,33 +114,42 @@ function DiagramSection({ d }: { d: Diagram }) {
 let sliderBefore: Scene | null = null;
 
 /** A slider that previews while dragged and makes one undo step. `onChange`
- *  gives the new diagram. */
-function Slider({ label, min, max, step, value, show, onChange, testid }: { label: string; min: number; max: number; step: number; value: number; show: string; onChange: (v: number) => Diagram; testid: string }) {
+ *  gives the new diagram. `mid`: a tick under that step (the normal size). */
+function Slider({ label, min, max, step, value, show, mid, onChange, testid }: { label: string; min: number; max: number; step: number; value: number; show?: string; mid?: number; onChange: (v: number) => Diagram; testid: string }) {
   const end = () => {
     const before = sliderBefore;
     sliderBefore = null;
     if (before && before !== store.get().scene) store.commit(store.get().scene, {}, before);
   };
+  const input = (
+    <input
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      data-testid={testid}
+      onChange={(e) => {
+        if (!sliderBefore) sliderBefore = store.get().scene;
+        store.preview({ ...store.get().scene, diagram: onChange(parseFloat(e.target.value)) });
+        store.set({ dirty: true });
+      }}
+      onPointerUp={end}
+      onKeyUp={end}
+      onBlur={end}
+    />
+  );
   return (
-    <label className="slider-row">
+    <label className={"slider-row" + (show === undefined ? " no-value" : "")}>
       <span className="slider-label">{label}</span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        data-testid={testid}
-        onChange={(e) => {
-          if (!sliderBefore) sliderBefore = store.get().scene;
-          store.preview({ ...store.get().scene, diagram: onChange(parseFloat(e.target.value)) });
-          store.set({ dirty: true });
-        }}
-        onPointerUp={end}
-        onKeyUp={end}
-        onBlur={end}
-      />
-      <span className="slider-value">{show}</span>
+      {mid === undefined ? input : (
+        <span className="ticked">
+          {input}
+          {/* The thumb's centre runs from half a thumb in at each end. */}
+          <i className="mid-tick" style={{ left: `calc(7px + (100% - 14px) * ${(mid - min) / (max - min)})` }} data-testid={testid + "-tick"} />
+        </span>
+      )}
+      {show !== undefined && <span className="slider-value">{show}</span>}
     </label>
   );
 }

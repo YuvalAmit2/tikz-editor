@@ -129,7 +129,7 @@ export function Canvas() {
       >
         {s.settings.showGrid && !s.scene.diagram && <Grid size={size} z={z} tx={tx} ty={ty} grid={s.settings.gridSize} />}
         {(s.settings.showTextWidthGuide || s.scene.diagram) && <TextWidthGuide size={size} z={z} tx={tx} widthCm={s.settings.textWidthCm} cx={s.scene.diagram ? pageRegion(s)?.cx : undefined} />}
-        {s.settings.showHeightGuide && <TextHeightGuide size={size} z={z} ty={ty} heightCm={s.settings.textHeightCm} top={pageRegion(s)?.top ?? 0} />}
+        {s.settings.showHeightGuide && <TextHeightGuide size={size} z={z} ty={ty} heightCm={s.settings.textHeightCm} base={pageRegion(s)?.base ?? 0} />}
         {s.scene.diagram && (
           <g transform={`matrix(${z},0,0,${-z},${tx},${ty})`}>
             <DiagramView d={s.scene.diagram} z={z} view={{ minX: -tx / z, maxX: (size.w - tx) / z, minY: (ty - size.h) / z, maxY: ty / z }} />
@@ -743,18 +743,24 @@ function Grid({ size, z, tx, ty, grid }: { size: { w: number; h: number }; z: nu
   return <g pointerEvents="none">{lines}</g>;
 }
 
-/** Where the page guides go: the text width centred on cx, the text height
- *  down from top. In a diagram: around the diagram (its first row when
- *  empty); in a figure: the guide's centre and the top of the drawing. */
-export function pageRegion(s: AppState): { cx: number; top: number } | null {
+/** Where the page guides go: the text width centred on cx; the text height
+ *  marks up from a baseline at `base`; `top`: the top of the drawing. In a
+ *  diagram: around the diagram, on cell edges (the left text width line on
+ *  the column edge nearest to centring it; the baseline under the lowest
+ *  row), so with empty-size cells the marks fall on the grid. In a figure:
+ *  the guide's centre and the bottom of the drawing. */
+export function pageRegion(s: AppState): { cx: number; top: number; base: number } | null {
   if (s.scene.diagram) {
     const L = layoutOf(s.scene.diagram);
     const b = L.box();
-    return b ? { cx: (b.minX + b.maxX) / 2, top: b.maxY + 0.2 } : { cx: L.x(0), top: L.y(0) + L.ru(0) / 2 };
+    const tw = s.settings.textWidthCm;
+    const mid = b ? (b.minX + b.maxX) / 2 : L.x(0);
+    const cx = L.colEdgeNear(mid - tw / 2) + tw / 2;
+    return { cx, top: b ? b.maxY + 0.2 : L.y(0) + L.ru(0) / 2, base: L.bottomEdge() };
   }
   let b: Box | null = null;
   for (const o of s.scene.objects) b = unionBox(b, o.type === "label" ? labelBox(o) : geomBox(o));
-  return { cx: s.guideCx, top: b ? b.maxY : s.view.cy + 5 };
+  return { cx: s.guideCx, top: b ? b.maxY : s.view.cy + 5, base: b ? b.minY : s.view.cy - 5 };
 }
 
 function diagCursor(s: AppState): string | undefined {
@@ -766,17 +772,18 @@ function diagCursor(s: AppState): string | undefined {
   return s.scene.diagram!.cells.some((c) => c.r === h.r && c.c === h.c) ? "grab" : undefined;
 }
 
-/** Lines at a third, half and the whole of the text height, below `top`. */
-function TextHeightGuide({ size, z, ty, heightCm, top }: { size: { w: number; h: number }; z: number; ty: number; heightCm: number; top: number }) {
-  const marks: [number, string][] = [[1 / 3, "⅓"], [1 / 2, "½"], [1, "text height"]];
-  const ys = [top, ...marks.map(([f]) => top - f * heightCm)].map((y) => -y * z + ty);
+/** The text height marks: a baseline, and above it lines at a third, half
+ *  and the whole of the text height. */
+function TextHeightGuide({ size, z, ty, heightCm, base }: { size: { w: number; h: number }; z: number; ty: number; heightCm: number; base: number }) {
+  const marks: [number, string][] = [[0, "baseline"], [1 / 3, "⅓"], [1 / 2, "½"], [1, "text height"]];
+  const ys = marks.map(([f]) => -(base + f * heightCm) * z + ty);
   return (
     <g pointerEvents="none" data-testid="height-guide">
       {ys.map((y, i) => (
-        <line key={i} x1={0} x2={size.w} y1={y} y2={y} stroke="#c9a227" strokeOpacity={i === 0 ? 0.35 : 0.8} strokeDasharray="6 4" />
+        <line key={i} x1={0} x2={size.w} y1={y} y2={y} stroke="#c9a227" strokeWidth={2} data-mark={marks[i][1]} />
       ))}
       {marks.map(([, t], i) => (
-        <text key={t} x={size.w - 8} y={ys[i + 1] - 5} textAnchor="end" fontSize={11} fill="#a07f10" fontFamily="system-ui, sans-serif">
+        <text key={t} x={size.w - 8} y={ys[i] - 5} textAnchor="end" fontSize={11} fill="#a07f10" fontFamily="system-ui, sans-serif">
           {t}
         </text>
       ))}
@@ -792,7 +799,7 @@ function TextWidthGuide({ size, z, tx, widthCm, cx: at }: { size: { w: number; h
   return (
     <g pointerEvents="none">
       {xs.map((x, i) => (
-        <line key={i} x1={x} x2={x} y1={0} y2={size.h} stroke="#c9a227" strokeDasharray="6 4" />
+        <line key={i} x1={x} x2={x} y1={0} y2={size.h} stroke="#c9a227" strokeWidth={2} />
       ))}
       <text x={xs[0] + 6} y={16} fontSize={11} fill="#a07f10" fontFamily="system-ui, sans-serif">
         text width ({widthCm} cm)

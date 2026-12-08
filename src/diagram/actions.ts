@@ -3,7 +3,7 @@ import { store, TRUE_ZOOM } from "../store";
 import { newId } from "../model/types";
 import { layoutOf } from "./labels";
 import { bezPoint } from "./layout";
-import { DEFAULT_ARROW_STYLE, cellAt, emptyDiagram, moveCells, newArrow, removeIds, round2, setLattice, type ArrowStyle, type DiagArrow, type DiagCell, type Diagram, type LabelSlot } from "./model";
+import { DEFAULT_ARROW_STYLE, cellAt, emptyDiagram, moveCells, newArrow, removeIds, setLattice, type ArrowStyle, type DiagArrow, type DiagCell, type Diagram, type LabelSlot } from "./model";
 
 export const diagram = () => store.get().scene.diagram ?? null;
 
@@ -27,7 +27,7 @@ export function selectedArrows(d = diagram()): DiagArrow[] {
 /** Turn this tab into an empty diagram. */
 export function startDiagram() {
   const s = store.get();
-  const d = emptyDiagram(s.settings.textWidthCm);
+  const d = emptyDiagram(s.settings.textWidthCm, s.settings.textHeightCm);
   store.resetHistory();
   store.set({ scene: { version: 1, objects: [], diagram: d }, selection: [], editingLabel: null, dirty: false, view: { cx: d.colSep * 1.5, cy: -d.rowSep, zoom: TRUE_ZOOM * 1.5 } });
 }
@@ -110,8 +110,6 @@ export function setDiagram(patch: Partial<Diagram>) {
   if (!d) return;
   let next = { ...d, ...patch };
   if (patch.lattice) next = setLattice({ ...d, ...patch, lattice: d.lattice }, patch.lattice);
-  if (patch.colSep !== undefined) next.colSep = round2(patch.colSep);
-  if (patch.rowSep !== undefined) next.rowSep = round2(patch.rowSep);
   commitDiagram(next);
 }
 
