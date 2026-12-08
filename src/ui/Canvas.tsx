@@ -536,16 +536,22 @@ export function LabelView({ o, z }: { o: Extract<Obj, { type: "label" }>; z: num
   const last = useRef<{ x: number; y: number } | null>(null);
   const bx = b?.minX;
   const by = b?.maxY;
+  // Previews (while typing) and the compiled label taking a preview's place
+  // don't slide: the text is being written there.
+  const ok = e?.status === "ok";
+  const wasOk = useRef(ok);
   useLayoutEffect(() => {
     if (bx === undefined || by === undefined) return;
     const prev = last.current;
     last.current = { x: bx, y: by };
-    if (!prev || pointerHeld || !move.current?.animate) return;
+    const settled = ok && wasOk.current;
+    wasOk.current = ok;
+    if (!prev || !settled || pointerHeld || !move.current?.animate) return;
     const dx = prev.x - bx;
     const dy = prev.y - by;
     if (Math.hypot(dx, dy) < 0.02 || Math.hypot(dx, dy) > 20) return;
     move.current.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "translate(0px,0px)" }], { duration: 160, easing: "ease-in-out" });
-  }, [bx, by]);
+  }, [bx, by, ok]);
   if (!e || !b) {
     // Empty label: always show where it is, so it can be found (dashed grey).
     if (e && e.status !== "ok" && o.text.trim()) return null;
