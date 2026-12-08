@@ -13,6 +13,7 @@ import { endKind, hasPathText, type Obj, type Pattern, type Scene, type Style } 
 import { patternLook } from "../model/xcolor";
 import { marksTikz } from "../model/marks";
 import { waved } from "../model/wave";
+import { restrokesAfter } from "../model/fills";
 import { tickEnds } from "../model/ticks";
 
 export const SCENE_MARKER = "%tikz-editor-scene ";
@@ -199,10 +200,12 @@ export function sceneToTikz(scene: Scene): string {
     SCENE_MARKER + JSON.stringify(scene),
     `\\begin{tikzfigure}{${fmt(w)}}{${fmt(h)}}`,
   ];
-  for (const o of scene.objects) {
-    const t = objToTikz(o, scene.objects);
-    if (t) lines.push(t);
-  }
+  scene.objects.forEach((o, i) => {
+    for (const x of [o, ...restrokesAfter(scene.objects, i)]) {
+      const t = objToTikz(x, scene.objects);
+      if (t) lines.push(t);
+    }
+  });
   lines.push("\\end{tikzfigure}", "");
   return lines.join("\n");
 }
@@ -217,10 +220,12 @@ export function sceneToPicture(scene: Scene): string {
   const libs = [objs.some((o) => hasPathText(o)) && "decorations.text", objs.some((o) => !o.hidden && (o.style.startTip === "hook" || o.style.endTip === "hook")) && "arrows.meta", objs.some((o) => o.style.pattern && o.style.fill && !o.hidden) && "patterns", objs.some((o) => o.style.pattern && o.style.fill && !o.hidden && patternLook(o.style.fill).gap !== 3) && "patterns.meta"].filter(Boolean);
   if (libs.length) lines.push(`% needs \\usetikzlibrary{${libs.join(",")}}`);
   lines.push("\\begin{tikzpicture}");
-  for (const o of objs) {
-    const t = objToTikz(o, objs);
-    if (t) lines.push(t);
-  }
+  objs.forEach((o, i) => {
+    for (const x of [o, ...restrokesAfter(objs, i)]) {
+      const t = objToTikz(x, objs);
+      if (t) lines.push(t);
+    }
+  });
   lines.push("\\end{tikzpicture}");
   return lines.join("\n") + "\n";
 }

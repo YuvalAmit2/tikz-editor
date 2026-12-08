@@ -194,3 +194,22 @@ export function sameFill(objects: Obj[], r: Region, p: Vec): (PathObj | CurveObj
   }
   return null;
 }
+
+/** Strokes drawn again after a linked fill: the objects around it that come
+ *  before it in the drawing order (and have a line). A fill placed in front
+ *  of a filled object would otherwise cover the inner half of its outline;
+ *  every line stays on top of every fill this way. Only their lines (no
+ *  fill) are drawn again; nothing changes for drawings without linked fills. */
+export function restrokesAfter(objects: Obj[], i: number): Obj[] {
+  const f = objects[i];
+  if (!isLinkedFill(f)) return [];
+  const ids = new Set(f.fillOf.ids);
+  const out: Obj[] = [];
+  for (let k = 0; k < i; k++) {
+    const o = objects[k];
+    if (!ids.has(o.id) || o.hidden || o.style.stroke === null) continue;
+    if (o.type !== "path" && o.type !== "curve" && o.type !== "ellipse") continue;
+    out.push({ ...o, style: { ...o.style, fill: null, pattern: undefined, opacity: undefined }, text: undefined } as Obj);
+  }
+  return out;
+}

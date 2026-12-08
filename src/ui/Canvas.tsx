@@ -27,6 +27,7 @@ import {
 } from "../tools/controller";
 import { store, useStore, type AppState } from "../store";
 import { DiagramView } from "../diagram/View";
+import { restrokesAfter } from "../model/fills";
 import { layoutOf } from "../diagram/labels";
 import { diagramBox } from "../diagram/actions";
 import { visibleGrid } from "../model/snap";
@@ -136,9 +137,19 @@ export function Canvas() {
         )}
         {!s.scene.diagram && <g transform={`matrix(${z},0,0,${-z},${tx},${ty})`}>
           <PatternDefs objects={[...s.scene.objects, ...s.preview]} />
-          {s.scene.objects.map((o) => (
-            <ObjView key={o.id} o={o} z={z} />
-          ))}
+          {s.scene.objects.map((o, i) => {
+            // Lines stay above fills: a linked fill in front of the objects
+            // around it gets their lines drawn again on top.
+            const again = restrokesAfter(s.scene.objects, i);
+            return again.length ? (
+              <g key={o.id}>
+                <ObjView o={o} z={z} />
+                <g pointerEvents="none" data-restroke={o.id}>{again.map((x) => <ObjView key={x.id} o={x} z={z} />)}</g>
+              </g>
+            ) : (
+              <ObjView key={o.id} o={o} z={z} />
+            );
+          })}
           {s.preview.map((o) => (
             <ObjView key={o.id} o={o} z={z} />
           ))}
