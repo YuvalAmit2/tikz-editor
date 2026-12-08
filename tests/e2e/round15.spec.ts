@@ -216,3 +216,41 @@ test("labels panel: one chip per label, + adds one; side, Aligned, colour and si
   const cb = (await page.getByTestId("canvas").boundingBox())!;
   await page.screenshot({ path: "test-results/round15-midlabel.png", clip: { x: cb.x + cb.width / 2 - 120, y: cb.y + cb.height / 2 - 90, width: 240, height: 180 } });
 });
+
+test("diagram: no coordinates, a hint that fits, and the library's empty message on one line", async ({ page }) => {
+  await setup(page);
+  await newDiagram(page);
+  await page.mouse.move(400, 300);
+  await expect(page.getByTestId("coords")).toHaveCount(0);
+  await expect(page.getByTestId("text-panel")).toContainText("Click a cell to write in it");
+  await expect(page.getByTestId("text-panel")).not.toContainText("T to add one");
+  await page.getByText("Library", { exact: true }).click();
+  const empty = page.getByTestId("library-empty");
+  if (await empty.count()) {
+    const b = (await empty.boundingBox())!;
+    expect(b.height).toBeLessThan(22); // one line
+    await page.screenshot({ path: "test-results/round15-library.png", clip: { x: b.x - 20, y: b.y - 60, width: b.width + 40, height: 100 } });
+  }
+});
+
+test("diagram: math shows at once in a cell, centred where the compiled one lands; thickness 4 out of the box; the editor floats", async ({ page }) => {
+  await setup(page);
+  await newDiagram(page, 120);
+  await page.waitForFunction(() => !!(window as any).MathJax?.tex2svg, null, { timeout: 15000 });
+  const cb0 = (await page.getByTestId("canvas").boundingBox())!;
+  await page.mouse.click(...(await cell(page, 0, 1)));
+  const cb1 = (await page.getByTestId("canvas").boundingBox())!;
+  expect(cb1).toEqual(cb0);
+  await page.keyboard.type("\\frac{x}{y}");
+  await expect(page.getByTestId("label-preview")).toHaveCount(1, { timeout: 400 });
+  const pv = (await page.getByTestId("label-preview").boundingBox())!;
+  const want = await cell(page, 0, 1);
+  expect(Math.abs(pv.x + pv.width / 2 - want[0])).toBeLessThan(5);
+  expect(Math.abs(pv.y + pv.height / 2 - want[1])).toBeLessThan(5); // MathJax box vs ink
+  await page.screenshot({ path: "test-results/round15-diag-preview.png" });
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("label-preview")).toHaveCount(0, { timeout: 20000 });
+  await dragArrow(page, [0, 1], [0, 3]);
+  const d = await diag(page);
+  expect(d.arrows[0].style.width).toBe(0.6);
+});

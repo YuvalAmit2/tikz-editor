@@ -852,6 +852,8 @@ function StatusBar() {
   const snap = useStore((s) => s.snap);
   const message = useStore((s) => s.message);
   const tool = useStore((s) => s.tool);
+  // Positions mean nothing in a diagram (cells are on a grid): no coordinates there.
+  const diagram = useStore((s) => !!s.scene.diagram);
   // What is being edited: its points (a curve, a polygon) or its radii (an ellipse).
   const editing = useStore((s) => {
     const o = s.pointEdit ? s.scene.objects.find((x) => x.id === s.pointEdit) : undefined;
@@ -877,7 +879,7 @@ function StatusBar() {
   return (
     <div className="statusbar">
       <span className="zoom">{Math.round((zoom / (96 / 2.54)) * 100)}%</span>
-      <span className="coords" data-testid="coords">{cursor ? `(${cursor.x.toFixed(2)}, ${cursor.y.toFixed(2)}) cm` : ""}</span>
+      {!diagram && <span className="coords" data-testid="coords">{cursor ? `(${cursor.x.toFixed(2)}, ${cursor.y.toFixed(2)}) cm` : ""}</span>}
       {snap && snap.kind !== "none" && <span className="muted">snap: {snap.kind}</span>}
       <span className="muted grow" data-testid="hint">{hint}</span>
       {message && <span className="message">{message}</span>}

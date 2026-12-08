@@ -27,7 +27,7 @@ export function LibraryPanel() {
           + Add
         </button>
       </div>
-      {all.length === 0 && <p className="muted small">Empty. Select something and click + Add.</p>}
+      {all.length === 0 && <p className="muted small" data-testid="library-empty">Select something, then <span style={{ whiteSpace: "nowrap" }}>+ Add</span>.</p>}
       {all.length > 1 && !filter && <p className="muted small library-hint">Keys 1–9 and 0 insert the first ten at the mouse. Drag to reorder; right-click for more.</p>}
       <div className="library-grid">
         {items.map((it) => {

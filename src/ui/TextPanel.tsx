@@ -208,7 +208,7 @@ export function TextPanel() {
             {entry.error}
           </span>
         )}
-        {!editingLabel && <span className="muted small">T to add one</span>}
+        {!editingLabel && <span className="muted small">{diag ? "Click a cell to write in it" : "T to add one"}</span>}
       </div>
       <div className="monaco-host" ref={host} data-testid="label-editor" />
       {diag && editingLabel && (
