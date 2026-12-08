@@ -109,3 +109,57 @@ test("sliders: a few steps, normal in the middle with a tick, no values; marks o
   await page.screenshot({ path: "test-results/round15-marks.png" });
   await page.evaluate(() => { const s = (window as any).__store; s.set({ settings: { ...s.get().settings, showHeightGuide: false } }); });
 });
+
+test("one click writes in a cell; ⇧-click selects cells and arrows; arrows light up under the mouse", async ({ page }) => {
+  await setup(page);
+  await newDiagram(page);
+  // One click on an empty cell: a new cell, written in at once.
+  await page.mouse.click(...(await cell(page, 0, 0)));
+  await page.keyboard.type("A");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(200);
+  // With nothing selected, the next click writes a new cell too.
+  await page.keyboard.press("Escape");
+  await page.mouse.click(...(await cell(page, 0, 2)));
+  await page.keyboard.type("B");
+  await page.keyboard.press("Enter");
+  await settle(page);
+  let d = await diag(page);
+  expect(d.cells.map((c: any) => c.text).sort()).toEqual(["A", "B"]);
+  // One click on a cell with text: its editor opens.
+  await page.keyboard.press("Escape");
+  await page.mouse.click(...(await cell(page, 0, 0)));
+  const ed = await page.evaluate(() => (window as any).__store.get().editingLabel);
+  expect(ed).toBe("cell:" + d.cells.find((c: any) => c.text === "A").id);
+  await page.keyboard.press("Escape");
+  // A new arrow opens its label straight away.
+  await dragArrow(page, [0, 0], [0, 2]);
+  d = await diag(page);
+  const a = d.arrows[0];
+  expect(await page.evaluate(() => (window as any).__store.get().editingLabel)).toBe(`lab:${a.id}:left`);
+  await page.keyboard.type("f");
+  await page.keyboard.press("Enter");
+  await settle(page);
+  d = await diag(page);
+  expect(d.arrows[0].labels.left.text).toBe("f");
+  await page.keyboard.press("Escape");
+  // Hover: a band along the arrow 6 px off it, and the cell under it isn't lit.
+  const mid = await page.evaluate(() => { const s = (window as any).__store; const d = s.get().scene.diagram; return { a: (window as any).__diagCentre(0, 0), b: (window as any).__diagCentre(0, 2) }; });
+  const mx = (mid.a.x + mid.b.x) / 2;
+  const [sx, sy] = await screen(page, { x: mx, y: mid.a.y });
+  await page.mouse.move(sx, sy + 6);
+  await expect(page.getByTestId("arrow-hover")).toHaveCount(1);
+  await expect(page.getByTestId("hover-cell")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/round15-hover.png" });
+  await page.mouse.move(sx, sy + 40);
+  await expect(page.getByTestId("arrow-hover")).toHaveCount(0);
+  // ⇧-click: the arrow, then both cells.
+  await page.mouse.click(sx, sy + 6);
+  await page.keyboard.down("Shift");
+  await page.mouse.click(...(await cell(page, 0, 0)));
+  await page.mouse.click(...(await cell(page, 0, 2)));
+  await page.keyboard.up("Shift");
+  const sel = await page.evaluate(() => (window as any).__store.get().selection);
+  expect(sel.sort()).toEqual([a.id, ...d.cells.map((c: any) => c.id)].sort());
+  expect(await page.evaluate(() => (window as any).__store.get().editingLabel)).toBeNull();
+});

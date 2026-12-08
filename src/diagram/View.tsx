@@ -4,6 +4,7 @@ import { ptToCm } from "../model/geometry";
 import { xcolorCss } from "../model/xcolor";
 import type { Vec } from "../model/types";
 import { LabelView } from "../ui/Canvas";
+import { HoverBand } from "../ui/HoverBand";
 import { arrowLabel, cellLabel, layoutOf } from "./labels";
 import { bezPoint, bezSlice, bezTangent, type Layout } from "./layout";
 import { cellAt, moveCells, type DTip, type DiagArrow, type Diagram } from "./model";
@@ -20,11 +21,14 @@ export function DiagramView({ d, z, view }: { d: Diagram; z: number; view: { min
   const drag = useStore((s) => s.diagDrag);
   const move = useStore((s) => s.diagMove);
   const marquee = useStore((s) => s.marquee);
+  const hoverArrow = useStore((s) => s.hoverObj);
   const selected = new Set(sel);
+  const ha = hoverArrow && !selected.has(hoverArrow) && !drag && !move && !marquee ? d.arrows.find((a) => a.id === hoverArrow) : undefined;
   return (
     <g data-testid="diagram">
       <CellGrid L={L} z={z} view={view} />
-      {hover && !drag && !move && !marquee && <HoverCell L={L} d={d} r={hover.r} c={hover.c} inner={hover.inner} z={z} />}
+      {ha && <ArrowHover a={ha} L={L} z={z} />}
+      {hover && !hoverArrow && !drag && !move && !marquee && <HoverCell L={L} d={d} r={hover.r} c={hover.c} inner={hover.inner} z={z} />}
       {d.arrows.map((a) => selected.has(a.id) && <ArrowHighlight key={"h" + a.id} a={a} L={L} z={z} />)}
       {d.cells.map((c) => {
         if (!selected.has(c.id)) return null;
@@ -110,6 +114,13 @@ function ArrowHighlight({ a, L, z }: { a: DiagArrow; L: Layout; z: number }) {
   const g = L.arrow(a);
   if (!g) return null;
   return <path d={bezD(bezSlice(g.bez, g.t0, g.t1))} fill="none" stroke={SEL} strokeOpacity={0.28} strokeWidth={10 / z} strokeLinecap="round" pointerEvents="none" data-testid="arrow-selected" />;
+}
+
+/** The arrow a click would pick: a thin band along it (as in figures). */
+function ArrowHover({ a, L, z }: { a: DiagArrow; L: Layout; z: number }) {
+  const g = L.arrow(a);
+  if (!g) return null;
+  return <HoverBand d={bezD(bezSlice(g.bez, g.t0, g.t1))} z={z} lineCm={ptToCm(a.style.width) * (a.style.line === "double" ? 3.2 : 1)} testid="arrow-hover" />;
 }
 
 function DragPreview({ L, d, drag, z }: { L: Layout; d: Diagram; drag: NonNullable<AppState["diagDrag"]>; z: number }) {

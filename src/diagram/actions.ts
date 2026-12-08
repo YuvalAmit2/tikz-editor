@@ -57,6 +57,8 @@ export function addArrow(from: { r: number; c: number }, to: { r: number; c: num
   d = b.d;
   const arrow = newArrow(a.id, b.id, newStyle);
   commitDiagram({ ...d, arrows: [...d.arrows, arrow] }, { selection: [arrow.id] });
+  // Straight on to its label (an empty label goes again when the editor closes).
+  store.set({ editingLabel: `lab:${arrow.id}:left` });
 }
 
 /** Edit a cell's text in the text panel (making the cell if needed). */
@@ -119,29 +121,42 @@ export function diagramBox() {
   return d ? layoutOf(d).box() : null;
 }
 
-/** The arrow under a point (within `tol` cm), or null. */
+/** The arrow under a point (within `tol` cm of its line's edge, or on one of
+ *  its labels), or null. */
 export function arrowAt(p: { x: number; y: number }, tol: number): DiagArrow | null {
   const d = diagram();
   if (!d) return null;
   const L = layoutOf(d);
   let best: DiagArrow | null = null;
-  let bd = tol;
+  let bd = Infinity;
   for (const a of d.arrows) {
     const g = L.arrow(a);
     if (!g) continue;
-    for (let i = 0; i <= 40; i++) {
-      const q = bezPoint(g.bez, g.t0 + ((g.t1 - g.t0) * i) / 40);
-      const dd = Math.hypot(q.x - p.x, q.y - p.y);
-      if (dd < bd) {
-        bd = dd;
-        best = a;
-      }
-    }
     for (const l of g.labels) {
       if (Math.abs(p.x - l.c.x) < l.size.w / 2 + 0.03 && Math.abs(p.y - l.c.y) < l.size.h / 2 + 0.03) return a;
     }
+    // Distance to the drawn part (a fine polyline), from the line's edge.
+    const half = (a.style.width / 72.27) * 2.54 * (a.style.line === "double" ? 1.6 : 0.5);
+    const n = 80;
+    let prev = bezPoint(g.bez, g.t0);
+    for (let i = 1; i <= n; i++) {
+      const q = bezPoint(g.bez, g.t0 + ((g.t1 - g.t0) * i) / n);
+      const dd = segDist(p, prev, q) - half;
+      if (dd < tol && dd < bd) {
+        bd = dd;
+        best = a;
+      }
+      prev = q;
+    }
   }
   return best;
+}
+
+function segDist(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
 
 // ---------------------------------------------------------------- keys, copy and paste

@@ -766,6 +766,7 @@ export function pageRegion(s: AppState): { cx: number; top: number; base: number
 function diagCursor(s: AppState): string | undefined {
   if (s.diagDrag) return "crosshair";
   if (s.diagMove) return "grabbing";
+  if (s.hoverObj) return "pointer";
   const h = s.diagHover;
   if (!h) return undefined;
   if (h.inner) return "crosshair";
