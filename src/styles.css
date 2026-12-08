@@ -1003,3 +1003,26 @@ button {
 .label-chip.add { color: var(--muted, #777); font-size: 15px; }
 .label-opts { display: flex; flex-direction: column; gap: 6px; }
 .label-opts h4 { margin: 4px 0 0; }
+
+/* The left part of the toolbar wraps; what lands on the second row is hidden
+   and listed in the » menu (Toolbar.tsx), so the right-hand buttons stay. */
+.toolbar .tb-fit {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 40px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 30px 2px;
+}
+.toolbar .tb-fit > .sep { margin: 0 10px; align-self: center; }
+.toolbar .tb-fit > [data-off] { visibility: hidden; }
+.toolbar .tb-item { display: inline-flex; }
+.toolbar .files { flex-shrink: 0; }
+.toolbar .tool.more { min-width: 26px; }
+.more-menu { min-width: 200px; max-height: calc(100vh - 70px); overflow-y: auto; }
+.more-menu .kind-row svg { flex-shrink: 0; }
+.more-menu button:disabled { opacity: 0.4; cursor: default; }
+.more-menu button.checked { color: var(--accent); }

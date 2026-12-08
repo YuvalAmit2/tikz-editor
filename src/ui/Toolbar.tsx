@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { copyTikz, switchMode, flipH, flipV, newFigure, open, rotate90, save, setSnapKind, setTool } from "../actions";
 import { store, useStore, type PointLook, type ToolName } from "../store";
 
@@ -41,16 +41,53 @@ export function toolKey(t: { tool: ToolName; key: string }): string {
   return store.get().settings.toolKeys?.[t.tool] ?? t.key;
 }
 
+/** Short names for the overflow menu. */
+const SHORT: Record<ToolName, string> = { select: "Select", line: "Line", polyline: "Polyline", curve: "Curve", sketch: "Sketch", rect: "Rectangle", ngon: "Polygon", ellipse: "Ellipse", point: "Point", text: "Text", fill: "Fill", trim: "Trim" } as Record<ToolName, string>;
+
+const UNDO_ICON = <I><path d="M7 5L3.5 8.5 7 12" /><path d="M4 8.5h7a4.5 4.5 0 010 9H8" /></I>;
+const REDO_ICON = <I><path d="M13 5l3.5 3.5L13 12" /><path d="M16 8.5H9a4.5 4.5 0 000 9h3" /></I>;
+const FLIPH_ICON = <I><path d="M10 3v14" opacity="0.45" /><path d="M7.5 6.5L3.5 14h4zM12.5 6.5l4 7.5h-4z" /></I>;
+const FLIPV_ICON = <I><path d="M3 10h14" opacity="0.45" /><path d="M6 7.5L13.5 3.5v4zM6 12.5l7.5 4v-4z" /></I>;
+const ROT_ICON = <I><path d="M15 9a5 5 0 10-1.5 4.5" /><path d="M15 4v5h-5" /></I>;
+const SNAP_ICON = <I><path d="M5 4v6a5 5 0 0010 0V4" /><path d="M5 4h3v6a2 2 0 004 0V4h3" /><path d="M5 7h3M12 7h3" /></I>;
+
 export function Toolbar() {
   const tool = useStore((s) => s.tool);
   const hasSel = useStore((s) => s.selection.length > 0);
   const diag = useStore((s) => !!s.scene.diagram);
+  // The tools, undo, flips and snapping sit in a row that wraps; what wraps
+  // onto the (invisible) second row goes into the » menu, so New…Settings on
+  // the right always stay in view however narrow the window.
+  const fit = useRef<HTMLDivElement>(null);
+  const [off, setOff] = useState<string[]>([]);
+  useLayoutEffect(() => {
+    const el = fit.current;
+    if (!el) return;
+    const measure = () => {
+      const kids = [...el.children] as HTMLElement[];
+      const gone: string[] = [];
+      kids.forEach((k, i) => {
+        const key = k.dataset.ov;
+        if (!key) return;
+        if (k.offsetTop > 30) gone.push(key);
+        else if (key.startsWith("sep") && kids.slice(i + 1).some((n) => n.dataset.ov && n.offsetTop > 30)) gone.push(key);
+      });
+      setOff((o) => (o.join() === gone.join() ? o : gone));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    ro.observe(el.parentElement!);
+    return () => ro.disconnect();
+  });
+  const hid = (k: string) => (off.includes(k) ? "off" : undefined);
   return (
     <div className={"toolbar" + (diag ? " diagram-mode" : "")}>
+      <div className="tb-fit" ref={fit} data-testid="toolbar-fit">
       {diag && <span className="mode-name" data-testid="diagram-mode">Diagram</span>}
-      {!diag && <><div className="group">
+      {!diag && <>
         {TOOLS.map((t, i) => (
-          <span key={t.tool} className="tool-slot">
+          <span key={t.tool} className="tool-slot" data-ov={"tool-" + t.tool} data-off={hid("tool-" + t.tool)}>
           {(i === 1 || t.tool === "rect" || t.tool === "text") && <span className="mini-sep" />}
           {t.tool === "line" ? (
             <LineSlot active={tool === "line"} k={toolKey(t)} />
@@ -67,32 +104,29 @@ export function Toolbar() {
           )}
           </span>
         ))}
+      <div className="sep" data-ov="sep1" data-off={hid("sep1")} /></>}
+        <span className="tb-item" data-ov="undo" data-off={hid("undo")}>
+          <Btn k="⌘Z" title="Undo (⌘Z)" onClick={() => store.undo()}>{UNDO_ICON}</Btn>
+        </span>
+        <span className="tb-item" data-ov="redo" data-off={hid("redo")}>
+          <Btn k="⇧⌘Z" title="Redo (⇧⌘Z)" onClick={() => store.redo()}>{REDO_ICON}</Btn>
+        </span>
+      {!diag && <><div className="sep" data-ov="sep2" data-off={hid("sep2")} />
+        <span className="tb-item" data-ov="flipH" data-off={hid("flipH")}>
+          <Btn k="⇧H" disabled={!hasSel} title="Flip horizontally (⇧H)" onClick={flipH}>{FLIPH_ICON}</Btn>
+        </span>
+        <span className="tb-item" data-ov="flipV" data-off={hid("flipV")}>
+          <Btn k="⇧V" disabled={!hasSel} title="Flip vertically (⇧V)" onClick={flipV}>{FLIPV_ICON}</Btn>
+        </span>
+        <span className="tb-item" data-ov="rotate" data-off={hid("rotate")}>
+          <Btn k="⇧R" disabled={!hasSel} title="Rotate 90° counter-clockwise (⇧R)" onClick={() => rotate90(1)}>{ROT_ICON}</Btn>
+        </span>
+      <div className="sep" data-ov="sep3" data-off={hid("sep3")} />
+        <span className="tb-item" data-ov="snap" data-off={hid("snap")}>
+          <SnapMenu />
+        </span></>}
       </div>
-      <div className="sep" /></>}
-      <div className="group">
-        <Btn k="⌘Z" title="Undo (⌘Z)" onClick={() => store.undo()}>
-          <I><path d="M7 5L3.5 8.5 7 12" /><path d="M4 8.5h7a4.5 4.5 0 010 9H8" /></I>
-        </Btn>
-        <Btn k="⇧⌘Z" title="Redo (⇧⌘Z)" onClick={() => store.redo()}>
-          <I><path d="M13 5l3.5 3.5L13 12" /><path d="M16 8.5H9a4.5 4.5 0 000 9h3" /></I>
-        </Btn>
-      </div>
-      {!diag && <><div className="sep" />
-      <div className="group">
-        <Btn k="⇧H" disabled={!hasSel} title="Flip horizontally (⇧H)" onClick={flipH}>
-          <I><path d="M10 3v14" opacity="0.45" /><path d="M7.5 6.5L3.5 14h4zM12.5 6.5l4 7.5h-4z" /></I>
-        </Btn>
-        <Btn k="⇧V" disabled={!hasSel} title="Flip vertically (⇧V)" onClick={flipV}>
-          <I><path d="M3 10h14" opacity="0.45" /><path d="M6 7.5L13.5 3.5v4zM6 12.5l7.5 4v-4z" /></I>
-        </Btn>
-        <Btn k="⇧R" disabled={!hasSel} title="Rotate 90° counter-clockwise (⇧R)" onClick={() => rotate90(1)}>
-          <I><path d="M15 9a5 5 0 10-1.5 4.5" /><path d="M15 4v5h-5" /></I>
-        </Btn>
-      </div>
-      <div className="sep" />
-      <div className="group">
-        <SnapMenu />
-      </div></>}
+      {off.some((k) => !k.startsWith("sep")) && <MoreMenu off={off} />}
       <div className="spacer" />
       <div className="group files">
         <button className="text-btn" title="New figure (⌘N)" onClick={newFigure} data-testid="new-figure">New</button>
@@ -115,6 +149,69 @@ export function Toolbar() {
         </Btn>
       </div>
     </div>
+  );
+}
+
+/** The » button: the toolbar buttons that didn't fit, as a menu. */
+function MoreMenu({ off }: { off: string[] }) {
+  const [open, setOpen] = useState(false);
+  const tool = useStore((s) => s.tool);
+  const hasSel = useStore((s) => s.selection.length > 0);
+  const st = useStore((s) => s.settings);
+  const root = useRef<HTMLSpanElement>(null);
+  useCloseOutside(open, root, () => setOpen(false));
+  const act = (f: () => void) => () => {
+    setOpen(false);
+    f();
+  };
+  const item = (key: string, icon: React.ReactNode, label: string, k: string, f: () => void, opts: { checked?: boolean; disabled?: boolean } = {}) => (
+    <button key={key} className={opts.checked ? "checked" : ""} disabled={opts.disabled} data-testid={"more-" + key} onClick={act(f)}>
+      <span className="kind-row">{icon}{label}</span>
+      {k && <span className="pkey">{k}</span>}
+    </button>
+  );
+  const rows: React.ReactNode[] = [];
+  let lastGroup = "";
+  for (const key of off) {
+    if (key.startsWith("sep")) continue;
+    const group = key.startsWith("tool-") ? "tools" : key === "undo" || key === "redo" ? "undo" : key === "snap" ? "snap" : "flip";
+    if (lastGroup && group !== lastGroup) rows.push(<div key={"s" + key} className="sep" />);
+    lastGroup = group;
+    if (key.startsWith("tool-")) {
+      const t = TOOLS.find((x) => "tool-" + x.tool === key)!;
+      rows.push(item(key, t.icon, SHORT[t.tool], t.tool === "select" ? "Space" : toolKey(t), () => setTool(t.tool), { checked: tool === t.tool }));
+    } else if (key === "undo") rows.push(item(key, UNDO_ICON, "Undo", "⌘Z", () => store.undo()));
+    else if (key === "redo") rows.push(item(key, REDO_ICON, "Redo", "⇧⌘Z", () => store.redo()));
+    else if (key === "flipH") rows.push(item(key, FLIPH_ICON, "Flip horizontally", "⇧H", flipH, { disabled: !hasSel }));
+    else if (key === "flipV") rows.push(item(key, FLIPV_ICON, "Flip vertically", "⇧V", flipV, { disabled: !hasSel }));
+    else if (key === "rotate") rows.push(item(key, ROT_ICON, "Rotate 90°", "⇧R", () => rotate90(1), { disabled: !hasSel }));
+    else if (key === "snap") {
+      const on = (k: (typeof SNAP_ITEMS)[number]["k"]) => (k === "grid" ? st.snapToGrid : st.snapToObjects && st.snapKinds[k]);
+      rows.push(<div key="snap-title" className="menu-title"><span className="kind-row">{SNAP_ICON}Snap to</span></div>);
+      for (const i of SNAP_ITEMS)
+        rows.push(
+          <label key={"snap-" + i.k} className="check-item">
+            <input type="checkbox" checked={on(i.k)} onChange={(e) => {
+                void setSnapKind(i.k, e.target.checked);
+                e.target.blur();
+              }} />
+            <span>{i.label}</span>
+            {i.hint && <span className="pkey">{i.hint}</span>}
+          </label>,
+        );
+    }
+  }
+  return (
+    <span className="snap-slot more-slot" ref={root}>
+      <button className={"tool more" + (open ? " active" : "")} title="More tools" data-testid="toolbar-more" onClick={() => setOpen(!open)}>
+        <I><path d="M5 6l4 4-4 4M11 6l4 4-4 4" /></I>
+      </button>
+      {open && (
+        <div className="context-menu snap-menu more-menu" data-testid="toolbar-more-menu">
+          {rows}
+        </div>
+      )}
+    </span>
   );
 }
 
