@@ -124,6 +124,8 @@ export interface Preview {
   viewBox: string;
   w: number;
   h: number;
+  /** The ink's box in viewBox units (x, y down, width, height), when known. */
+  ink?: [number, number, number, number];
 }
 
 /** A label's TeX as MathJax takes it: math as it is, text in \text{…}. */
@@ -161,8 +163,18 @@ export function labelPreview(o: LabelObj): Preview | null {
       const node: HTMLElement = MJ.tex2svg(tex, { display: false });
       const svg = node.querySelector("svg");
       if (svg && !node.querySelector("[data-mjx-error]") && !node.querySelector("merror, [data-mml-node='merror']")) {
+        // MathJax draws a fraction's rule 0.1em past its numerator and
+        // denominator on each side, TeX less (measured against pdflatex:
+        // 0.08em less each side matches).
+        for (const r of node.querySelectorAll('g[data-mml-node="mfrac"] > rect')) {
+          const w = Number(r.getAttribute("width"));
+          if (w > 160) {
+            r.setAttribute("x", String(Number(r.getAttribute("x") ?? 0) + 80));
+            r.setAttribute("width", String(w - 160));
+          }
+        }
         const vb = svg.getAttribute("viewBox")!.split(/\s+/).map(Number);
-        p = { svg: svg.innerHTML, viewBox: vb.join(" "), w: vb[2] / 1000, h: vb[3] / 1000 };
+        p = { svg: svg.innerHTML, viewBox: vb.join(" "), w: vb[2] / 1000, h: vb[3] / 1000, ink: inkOf(svg) };
       }
     } catch {
       p = null;
@@ -171,6 +183,23 @@ export function labelPreview(o: LabelObj): Preview | null {
   }
   if (p) lastGood.set(o.id, p);
   return p ?? lastGood.get(o.id) ?? null;
+}
+
+/** Where the ink of a MathJax <svg> is (its viewBox units), measured in
+ *  the page: the compiled label's box is its ink too. */
+function inkOf(svg: SVGSVGElement): [number, number, number, number] | undefined {
+  const box = document.createElement("div");
+  box.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden";
+  box.appendChild(svg.cloneNode(true));
+  document.body.appendChild(box);
+  try {
+    const b = (box.firstChild as SVGSVGElement).getBBox();
+    return b.width > 0 && b.height > 0 ? [b.x, b.y, b.width, b.height] : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    box.remove();
+  }
 }
 
 /** Start loading MathJax (in the background, at startup). */

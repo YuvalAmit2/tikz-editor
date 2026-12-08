@@ -246,13 +246,22 @@ test("math shows at once while typing (MathJax), then the compiled label takes i
   await expect(page.getByTestId("label-preview")).toHaveCount(1, { timeout: 300 });
   const pv = (await page.getByTestId("label-preview").boundingBox())!;
   await page.screenshot({ path: "test-results/round14-instant-preview.png", clip: { x: pv.x - 60, y: pv.y - 40, width: pv.width + 120, height: pv.height + 80 } });
-  // Then the compiled one, about where the preview was.
+  // The label's own box (its ink, as outlined; not the group with the
+  // selection handles), while it's a preview and once compiled.
+  const inkBox = () => page.evaluate(() => {
+    const s = (window as any).__store.get();
+    return (window as any).__labelBox(s.scene.objects.find((o: any) => o.id === s.selection[0]));
+  });
+  const before = await inkBox();
+  // Then the compiled one, in the same place and the same size (round 16: within 8%).
   await expect(page.getByTestId("label-preview")).toHaveCount(0, { timeout: 20000 });
-  const id = (await store(page)).selection[0];
-  const img = (await page.locator(`g[data-id="${id}"]`).boundingBox())!;
-  expect(Math.abs(img.x + img.width / 2 - (pv.x + pv.width / 2))).toBeLessThan(8);
-  expect(Math.abs(img.y + img.height / 2 - (pv.y + pv.height / 2))).toBeLessThan(8);
-  expect(Math.abs(img.width - pv.width) / img.width).toBeLessThan(0.35);
+  const after = await inkBox();
+  const w0 = before.maxX - before.minX, w1 = after.maxX - after.minX;
+  const h0 = before.maxY - before.minY, h1 = after.maxY - after.minY;
+  expect(Math.abs(w0 - w1) / w1).toBeLessThan(0.08);
+  expect(Math.abs(h0 - h1) / h1).toBeLessThan(0.08);
+  expect(Math.abs((before.minX + before.maxX) / 2 - (after.minX + after.maxX) / 2)).toBeLessThan(0.04);
+  expect(Math.abs((before.minY + before.maxY) / 2 - (after.minY + after.maxY) / 2)).toBeLessThan(0.04);
   await page.screenshot({ path: "test-results/round14-compiled.png", clip: { x: pv.x - 60, y: pv.y - 40, width: pv.width + 120, height: pv.height + 80 } });
   await page.evaluate(async () => {
     const s = (window as any).__store;

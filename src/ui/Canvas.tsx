@@ -572,7 +572,7 @@ export function LabelView({ o, z }: { o: Extract<Obj, { type: "label" }>; z: num
       <g ref={move}>
         <g data-id={o.id} data-testid="label-preview" transform={`translate(${k.minX},${k.maxY}) scale(1,-1)`} style={{ color: xcolorCss(o.style.stroke ?? "black") }}>
           {o.bg && <rect x={0} y={0} width={k.maxX - k.minX} height={k.maxY - k.minY} fill="white" />}
-          <svg x={0} y={0} width={k.maxX - k.minX} height={k.maxY - k.minY} viewBox={pv.pv.viewBox} overflow="visible" fill="currentColor" stroke="currentColor" strokeWidth={0} dangerouslySetInnerHTML={{ __html: pv.pv.svg }} />
+          <svg x={0} y={0} width={k.maxX - k.minX} height={k.maxY - k.minY} viewBox={pv.viewBox} overflow="visible" fill="currentColor" stroke="currentColor" strokeWidth={0} dangerouslySetInnerHTML={{ __html: pv.pv.svg }} />
         </g>
       </g>
     );

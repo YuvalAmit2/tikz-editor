@@ -284,22 +284,35 @@ export function labelNodeBox(o: LabelObj): Box | null {
 /** Where a label's MathJax preview goes (shown while it compiles): its node
  *  box (with TikZ's inner sep, anchored like the node) and the box of the
  *  formula itself. A label placed by its text (Text tool) is centred there. */
-export function previewBox(o: LabelObj): { node: Box; ink: Box; pv: Preview } | null {
+export function previewBox(o: LabelObj): { node: Box; ink: Box; pv: Preview; viewBox: string } | null {
   const pv = labelPreview(o);
   if (!pv) return null;
   const em = emCm(store.get().settings.documentClass, o.font);
   const w = pv.w * em, h = pv.h * em;
   const sep = 0.3333 * em;
   const W = w + 2 * sep, H = h + 2 * sep;
+  const full = pv.viewBox.split(/\s+/).map(Number);
+  // The ink (as the compiled label's box: the ink and 1pt around it), in
+  // the MathJax box, which sits in the node like TeX's box.
+  const [kx, ky, kw, kh] = pv.ink ?? full;
+  const padU = (INK_PAD / em) * 1000;
+  const vb = [kx - padU, ky - padU, kw + 2 * padU, kh + 2 * padU];
+  const iw = (vb[2] / 1000) * em, ih = (vb[3] / 1000) * em;
+  const dx = ((vb[0] - full[0]) / 1000) * em; // from the box's left
+  const dy = ((vb[1] - full[1]) / 1000) * em; // from the box's top (down)
   let minX: number, minY: number;
+  const { fx, fy } = anchorFrac(o.anchor);
+  minX = o.p.x - fx * W;
+  minY = o.p.y - fy * H;
+  let ink = { minX: minX + sep + dx, maxY: minY + H - sep - dy, maxX: 0, minY: 0 };
+  ink = { ...ink, maxX: ink.minX + iw, minY: ink.maxY - ih };
   if (o.inkAt) {
-    minX = o.inkAt.x - W / 2;
-    minY = o.inkAt.y - H / 2;
-  } else {
-    const { fx, fy } = anchorFrac(o.anchor);
-    minX = o.p.x - fx * W;
-    minY = o.p.y - fy * H;
+    // Placed by its ink: the ink is centred there.
+    const sx = o.inkAt.x - (ink.minX + ink.maxX) / 2, sy = o.inkAt.y - (ink.minY + ink.maxY) / 2;
+    minX += sx;
+    minY += sy;
+    ink = { minX: ink.minX + sx, maxX: ink.maxX + sx, minY: ink.minY + sy, maxY: ink.maxY + sy };
   }
   const node = { minX, minY, maxX: minX + W, maxY: minY + H };
-  return { node, ink: { minX: minX + sep, minY: minY + sep, maxX: minX + sep + w, maxY: minY + sep + h }, pv };
+  return { node, ink, pv, viewBox: vb.join(" ") };
 }
