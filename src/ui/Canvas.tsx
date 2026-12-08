@@ -889,7 +889,7 @@ function StatusBar() {
       <span className="zoom">{Math.round((zoom / (96 / 2.54)) * 100)}%</span>
       {!diagram && <span className="coords" data-testid="coords">{cursor ? `(${cursor.x.toFixed(2)}, ${cursor.y.toFixed(2)}) cm` : ""}</span>}
       {snap && snap.kind !== "none" && <span className="muted">snap: {snap.kind}</span>}
-      <span className="muted grow" data-testid="hint">{hint}</span>
+      <span className="muted grow" data-testid="hint">{diagram ? "" : hint}</span>
       {message && <span className="message">{message}</span>}
     </div>
   );
