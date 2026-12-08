@@ -201,10 +201,17 @@ class Store {
     this.undoStack.push(prev);
     if (this.undoStack.length > 500) this.undoStack.shift();
     this.redoStack = [];
-    if (this.sceneHook) scene = this.sceneHook(scene, prev, true);
-    // The hook can drop objects (a fill whose region is gone): unselect them.
-    const sel = extra.selection ?? this.state.selection;
-    if (sel.some((id) => !scene.objects.some((o) => o.id === id))) extra = { ...extra, selection: sel.filter((id) => scene.objects.some((o) => o.id === id)) };
+    if (this.sceneHook) {
+      const given = scene;
+      scene = this.sceneHook(scene, prev, true);
+      // The hook can drop objects (a fill whose region is gone): unselect them.
+      if (scene.objects.length < given.objects.length) {
+        const kept = new Set(scene.objects.map((o) => o.id));
+        const gone = new Set(given.objects.filter((o) => !kept.has(o.id)).map((o) => o.id));
+        const sel = extra.selection ?? this.state.selection;
+        if (sel.some((id) => gone.has(id))) extra = { ...extra, selection: sel.filter((id) => !gone.has(id)) };
+      }
+    }
     this.set({ scene, dirty: true, ...extra });
   }
 
