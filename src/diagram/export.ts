@@ -49,6 +49,7 @@ function quote(t: string): string {
 
 function arrowOpts(a: DiagArrow, L: Layout, rc: (id: string) => string): string[] {
   const o: string[] = [];
+  const geom = a.labels.mid?.text.trim() ? L.arrow(a) : null;
   for (const slot of ["left", "mid", "right"] as const) {
     const l = a.labels[slot];
     if (!l || !l.text.trim()) continue;
@@ -59,6 +60,9 @@ function arrowOpts(a: DiagArrow, L: Layout, rc: (id: string) => string): string[
     const pos = l.pos ?? a.pos;
     if (pos !== 50) lo.push(`pos=${fmt(pos / 100)}`);
     if (l.color && l.color !== a.style.color) lo.push(`text=${l.color}`);
+    // Beside a middle label: further out, as in the editor (tikz-cd's 0.5ex and more).
+    const push = geom?.labels.find((x) => x.slot === slot)?.push;
+    if (push) lo.push(`inner sep=0.5ex+${fmt(push * (72.27 / 2.54))}pt`);
     const text = l.size ? `${labelMathStyle(l.size)} ${l.text.trim()}` : l.text.trim();
     o.push(quote(text) + (lo.length ? `{${lo.join(",")}}` : ""));
   }

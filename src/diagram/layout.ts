@@ -35,8 +35,9 @@ export interface ArrowGeom {
   t1: number;
   /** Arc length of bez (cm). */
   length: number;
-  /** `dir`: the arrow's direction there (radians). */
-  labels: { slot: LabelSlot; c: Vec; angle: number; size: Size; dir: number }[];
+  /** `dir`: the arrow's direction there (radians). `push` (cm): a side
+   *  label moved further out to clear a middle label at the same place. */
+  labels: { slot: LabelSlot; c: Vec; angle: number; size: Size; dir: number; push?: number }[];
 }
 
 export class Layout {
@@ -255,8 +256,15 @@ export class Layout {
       }
       const side = slot === "left" ? 1 : -1;
       const e = l.along ? size.h / 2 : Math.abs(nl.x) * (size.w / 2) + Math.abs(nl.y) * (size.h / 2);
-      const k = side * (e + LABEL_GAP);
-      labels.push({ slot, c: { x: P.x + nl.x * k, y: P.y + nl.y * k }, angle: l.along ? ang : 0, size, dir });
+      // A middle label at (nearly) the same place: clear it.
+      const m = a.labels.mid;
+      let push = 0;
+      if (m?.text.trim() && Math.abs((m.pos ?? a.pos) - (l.pos ?? a.pos)) < 15) {
+        const ms = this.m.label(a, "mid") ?? { w: 0.25, h: 0.25 };
+        push = round3(m.along ? ms.h / 2 : Math.abs(nl.x) * (ms.w / 2) + Math.abs(nl.y) * (ms.h / 2));
+      }
+      const k = side * (e + LABEL_GAP + push);
+      labels.push({ slot, c: { x: P.x + nl.x * k, y: P.y + nl.y * k }, angle: l.along ? ang : 0, size, dir, ...(push ? { push } : {}) });
     }
     return { bez, t0, t1, length, labels };
   }
@@ -285,6 +293,8 @@ export class Layout {
     return b;
   }
 }
+
+const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
 /** From o (inside the box of half size s around c), along u, to the box's edge. */
 function exitPoint(c: Vec, s: Size, o: Vec, u: Vec): Vec {

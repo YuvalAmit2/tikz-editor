@@ -88,3 +88,27 @@ describe("linked fills never jump to a neighbouring region (Live Paint)", async 
     expect(fills.map((o) => o.id)).toEqual(["R"]);
   });
 });
+
+describe("three labels on one short arrow don't collide", async () => {
+  const { Layout } = await import("../../src/diagram/layout");
+  const { diagramToTikzcd } = await import("../../src/diagram/export");
+  const { emptyDiagram } = await import("../../src/diagram/model");
+  const sizes: Record<string, { w: number; h: number }> = { left: { w: 0.18, h: 0.22 }, mid: { w: 0.2, h: 0.3 }, right: { w: 0.3, h: 0.22 } };
+  const measure = { cell: () => ({ w: 0.3, h: 0.3 }), label: (_a: any, s: string) => sizes[s] };
+  const overlap = (a: any, b: any) => Math.abs(a.c.x - b.c.x) < (a.size.w + b.size.w) / 2 - 1e-6 && Math.abs(a.c.y - b.c.y) < (a.size.h + b.size.h) / 2 - 1e-6;
+  for (const [name, to] of [["down", { r: 1, c: 0 }], ["across", { r: 0, c: 1 }], ["slanted", { r: 1, c: 1 }]] as const) {
+    it(name, () => {
+      const d = { ...emptyDiagram(), rowSep: 1.0, colSep: 1.2, cells: [{ id: "A", r: 0, c: 0, text: "A" }, { id: "B", ...to, text: "B" }], arrows: [{ id: "x", from: "A", to: "B", style: { color: "black", width: 0.6, line: "solid" as const, start: "none" as const, end: "arrow" as const }, labels: { left: { text: "f" }, mid: { text: "h" }, right: { text: "g" } }, pos: 50, offset: 0, curve: 0, shorten: [0, 100] as [number, number] }] };
+      const L = new Layout(d as any, measure as any);
+      const g = L.arrow(d.arrows[0] as any)!;
+      const by = (s: string) => g.labels.find((l) => l.slot === s)!;
+      expect(overlap(by("left"), by("mid"))).toBe(false);
+      expect(overlap(by("right"), by("mid"))).toBe(false);
+      // The PDF puts them out as far (inner sep), only when a middle label is there.
+      const tex = diagramToTikzcd(d as any, L);
+      expect(tex).toMatch(/"f"\{inner sep=0\.5ex\+[\d.]+pt\}/);
+      const plain = { ...d, arrows: [{ ...d.arrows[0], labels: { left: { text: "f" } } }] };
+      expect(diagramToTikzcd(plain as any, new Layout(plain as any, measure as any))).not.toMatch(/inner sep/);
+    });
+  }
+});

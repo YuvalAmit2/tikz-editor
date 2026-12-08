@@ -99,8 +99,9 @@ describe("tikz-cd export", () => {
     expect(tipKeys("none", "none", "double")).toEqual(["equals"]);
     const d = sample();
     const t = diagramToPaste(d, new Layout(d, M));
-    expect(t).toContain('"f"{pos=0.3}');
-    expect(t).toContain('"g"{swap,sloped,pos=0.3}');
+    // Beside the middle label they're pushed out to clear it (round 16).
+    expect(t).toMatch(/"f"\{pos=0\.3,inner sep=0\.5ex\+[\d.]+pt\}/);
+    expect(t).toMatch(/"g"\{swap,sloped,pos=0\.3,inner sep=0\.5ex\+[\d.]+pt\}/);
     expect(t).toContain('"h"{description,pos=0.3}');
     expect(t).toContain("bend left=30");
     expect(t).toContain("shift left");
