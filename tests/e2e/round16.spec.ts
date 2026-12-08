@@ -120,3 +120,116 @@ test("fills: dragging a circle away drops the fills whose region is gone (others
   expect(s.scene.objects.filter((o: any) => o.fillOf)).toHaveLength(4);
   expect(s.scene.objects.find((o: any) => o.id === "a")).toBeTruthy();
 });
+
+async function buildDiagram(page: Page) {
+  await page.getByTestId("new-diagram").click();
+  await page.evaluate(() => {
+    const s = (window as any).__store;
+    const d = s.get().scene.diagram;
+    const cell = (id: string, r: number, c: number, text: string) => ({ id, r, c, text });
+    const st = (extra = {}) => ({ color: "black", width: 0.6, line: "solid", start: "none", end: "arrow", ...extra });
+    const arrow = (id: string, from: string, to: string, extra: any = {}) => ({ id, from, to, style: st(extra.style), labels: extra.labels ?? {}, pos: 50, offset: extra.offset ?? 0, curve: extra.curve ?? 0, shorten: [0, 100] });
+    const cells = [
+      cell("A", 0, 0, "A"), cell("B", 0, 1, "B"), cell("C", 0, 2, "C"),
+      cell("R", 1, 0, "\\mathbb{R}^n"), cell("S", 1, 1, "\\sum_{i=1}^{n}\\frac{x_i}{y_i}"), cell("X", 1, 2, "X"),
+      cell("P", 2, 0, "\\bullet"), cell("Q", 2, 1, "Q"), cell("Z", 2, 2, "Z"),
+    ];
+    const arrows = [
+      arrow("a1", "A", "R", { labels: { left: { text: "f" }, mid: { text: "h" }, right: { text: "g" } } }),
+      arrow("a2", "R", "S"),
+      arrow("a3", "A", "B", { labels: { left: { text: "\\alpha", size: 1, color: "red" } } }),
+      arrow("a4", "B", "C", { curve: 2, style: { line: "squiggly" } }),
+      arrow("a5", "S", "Z", { style: { line: "dashed", color: "blue" } }),
+      arrow("a6", "P", "Q", { offset: 2, labels: { right: { text: "k", pos: 30 } } }),
+    ];
+    s.commit({ ...s.get().scene, diagram: { ...d, cells, arrows } });
+    s.set({ view: { cx: 3.5, cy: -2, zoom: 90 } });
+  });
+  await page.waitForTimeout(1500);
+}
+const strip = (d: any) => ({
+  cells: d.cells.map((c: any) => ({ r: c.r, c: c.c, text: c.text, color: c.color, font: c.font })).sort((a: any, b: any) => a.r - b.r || a.c - b.c),
+  arrows: d.arrows
+    .map((a: any) => {
+      const at = (id: string) => { const c = d.cells.find((x: any) => x.id === id); return `${c.r},${c.c}`; };
+      return { from: at(a.from), to: at(a.to), style: a.style, labels: a.labels, pos: a.pos, offset: a.offset, curve: a.curve, shorten: a.shorten };
+    })
+    .sort((a: any, b: any) => (a.from + a.to).localeCompare(b.from + b.to)),
+});
+
+test("Diagram → Figure → Diagram gives back the same diagram (curved and squiggly arrows, labels on every side, wide cells), without asking", async ({ page }) => {
+  await setup(page);
+  await buildDiagram(page);
+  const before = strip((await store(page)).scene.diagram);
+  await page.screenshot({ path: "test-results/round16-roundtrip-0.png" });
+  await page.getByTestId("to-figure").click();
+  await page.getByRole("button", { name: "Make a figure" }).click();
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: "test-results/round16-roundtrip-1.png" });
+  let s = await store(page);
+  // The squiggly curved arrow is a wavy curve in the figure.
+  expect(s.scene.objects.some((o: any) => o.type === "curve" && o.style.wave === "snake")).toBe(true);
+  // Move a cell's text in the figure and edit a label: those changes carry over.
+  await page.evaluate(() => {
+    const st = (window as any).__store;
+    const objs = st.get().scene.objects.map((o: any) => {
+      if (o.type === "label" && o.text === "X") return { ...o, text: "Y" };
+      if (o.type === "label" && o.diag?.label?.slot === "right" && o.diag.label.arrow === "a1") return { ...o, text: "$\\scriptstyle g'$" };
+      return o;
+    });
+    st.commit({ ...st.get().scene, objects: objs });
+  });
+  await page.getByTestId("new-diagram").click();
+  // Nothing is left out: no question.
+  await expect(page.getByRole("button", { name: "Make a diagram" })).toHaveCount(0);
+  s = await store(page);
+  const after = strip(s.scene.diagram);
+  const want = JSON.parse(JSON.stringify(before));
+  want.cells.find((c: any) => c.text === "X").text = "Y";
+  want.arrows.find((a: any) => a.from === "0,0" && a.to === "1,0").labels.right.text = "g'";
+  expect(after).toEqual(want);
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: "test-results/round16-roundtrip-2.png" });
+});
+
+test("Figure → Diagram from a hand-drawn figure: text beside a line is its label, curves bend, wide text keeps its arrow; the question says what's left out", async ({ page }) => {
+  await setup(page);
+  await page.evaluate(() => {
+    const s = (window as any).__store;
+    const st = { stroke: "black", width: 0.6, dash: "solid", fill: null, arrowStart: false, arrowEnd: true };
+    const lab = (id: string, x: number, y: number, text: string) => ({ id, type: "label", p: { x, y }, text, textMode: false, anchor: "center", font: "", style: { ...st, arrowEnd: false } });
+    s.commit({ version: 1, objects: [
+      lab("a", 0, 0, "$A$"), lab("b", 2, 0, "$B$"), lab("w", 2, -1.6, "$\\sum_{i=1}^{n}\\frac{x_i}{y_i}$"),
+      { id: "l1", type: "path", style: st, pts: [{ x: 0.3, y: 0 }, { x: 1.7, y: 0 }], closed: false },
+      lab("f", 1, 0.25, "$f$"),
+      lab("g", 1.05, -0.6, "$\\scriptstyle g$"),
+      // A curve from A bending up to B.
+      { id: "c1", type: "curve", style: st, closed: false, nodes: [{ p: { x: 0.25, y: 0.2 }, mode: "manual", hin: { x: 0, y: 0 }, hout: { x: 0.5, y: 0.8 } }, { p: { x: 1.75, y: 0.2 }, mode: "manual", hin: { x: -0.5, y: 0.8 }, hout: { x: 0, y: 0 } }] },
+      // From A to the wide sum, ending at its box's edge, far from its centre.
+      { id: "l2", type: "path", style: st, pts: [{ x: 0.25, y: -0.25 }, { x: 1.3, y: -1.45 }], closed: false },
+      // A rectangle: left out.
+      { id: "r", type: "path", style: { ...st, arrowEnd: false }, pts: [{ x: 4, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 1 }, { x: 4, y: 1 }], closed: true },
+    ] }, { selection: [] });
+  });
+  await page.waitForTimeout(2500); // the labels compile (box sizes)
+  await page.getByTestId("new-diagram").click();
+  const q = page.locator(".choice, [role=dialog]").first();
+  await expect(page.getByRole("button", { name: "Make a diagram" })).toBeVisible();
+  await expect(page.getByText(/1 shape or line that doesn't join two texts/)).toBeVisible();
+  void q;
+  await page.screenshot({ path: "test-results/round16-generic-confirm.png" });
+  await page.getByRole("button", { name: "Make a diagram" }).click();
+  const d = (await store(page)).scene.diagram;
+  expect(d.cells.map((c: any) => c.text).sort()).toEqual(["A", "B", "\\sum_{i=1}^{n}\\frac{x_i}{y_i}"]);
+  expect(d.arrows).toHaveLength(3);
+  const cid = (t: string) => d.cells.find((c: any) => c.text === t).id;
+  const straight = d.arrows.find((a: any) => a.from === cid("A") && a.to === cid("B") && a.curve === 0);
+  expect(straight.labels.left.text).toBe("f");
+  const curved = d.arrows.find((a: any) => a.from === cid("A") && a.to === cid("B") && a.curve !== 0);
+  expect(curved.curve).toBeGreaterThan(0);
+  const wide = d.arrows.find((a: any) => a.to === cid("\\sum_{i=1}^{n}\\frac{x_i}{y_i}"));
+  expect(wide).toBeTruthy();
+  expect(wide.labels.left.text).toBe("g");
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: "test-results/round16-generic-diagram.png" });
+});

@@ -1,4 +1,4 @@
-import type { Diagram } from "../diagram/model";
+import type { DiagArrow, DiagCell, Diagram, LabelSlot } from "../diagram/model";
 
 // The scene model. All coordinates are in cm, with y pointing UP (as in TikZ).
 
@@ -125,6 +125,22 @@ interface Base {
   /** "Show height" (model/height.ts): objects whose crossings with this one
    *  show which is on top (the one drawn later goes over). */
   cross?: string[];
+  /** Made by Diagram → Figure: what it was in the diagram, so Figure →
+   *  Diagram gives it back as it was (diagram/convert.ts). */
+  diag?: DiagTag;
+}
+
+export interface DiagTag {
+  /** A cell's text, with the diagram's grid. */
+  cell?: DiagCell;
+  grid?: Pick<Diagram, "lattice" | "colSep" | "rowSep" | "font">;
+  /** An arrow's line (labels included). */
+  arrow?: DiagArrow;
+  /** One of an arrow's labels. */
+  label?: { arrow: string; slot: LabelSlot };
+  /** Where it was put and the text it had, to see if it was changed since. */
+  at?: Vec;
+  text?: string;
 }
 
 export interface PartStyle {

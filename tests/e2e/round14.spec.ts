@@ -145,12 +145,12 @@ test("Diagram / Figure switches this document in place (same tab, same file), bo
   await page.keyboard.press("Meta+z");
   expect((await store(page)).scene.diagram.cells).toHaveLength(2);
   await page.keyboard.press("Meta+Shift+z");
-  // Figure → diagram again: text in cells and the arrow come back, the arrow label is left out (asked).
+  // Figure → diagram again: everything comes back, its label too (round 16: nothing is left out, so no question).
   await page.getByTestId("new-diagram").click();
-  await page.getByRole("button", { name: "Make a diagram" }).click();
   s = await store(page);
   expect(s.scene.diagram.cells.map((c: any) => c.text).sort()).toEqual(["A", "B"]);
   expect(s.scene.diagram.arrows).toHaveLength(1);
+  expect(s.scene.diagram.arrows[0].labels.left.text).toBe("f");
   // Reopening the .tikz file that holds a diagram opens a diagram.
   writeFileSync(path.join(dir, "copy.tikz"), readFileSync(file, "utf8"));
   await page.evaluate(() => (window as any).__store.set({ dirty: false }));

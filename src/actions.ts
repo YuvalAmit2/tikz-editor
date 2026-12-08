@@ -10,7 +10,7 @@ import { sceneToPicture, sceneToTikz, tikzToScene } from "./tikz/export";
 import { cancelDraft, lastPick, selectionBox } from "./tools/controller";
 import { diagramBox, startDiagram } from "./diagram/actions";
 import { DIAG_MARKER, diagramToFile, diagramToPaste, fileToDiagram } from "./diagram/export";
-import { diagramToFigure, figureToDiagram } from "./diagram/convert";
+import { diagramToFigure, figureToDiagram, leftOutText } from "./diagram/convert";
 import { loadMacros } from "./labels/mathjax";
 import { layoutOf } from "./diagram/labels";
 import { pageRegion } from "./ui/Canvas";
@@ -420,9 +420,9 @@ export async function switchMode() {
     store.commit({ version: 1, objects }, { selection: [], tool: "select", editingLabel: null, pointEdit: null, diagHover: null, diagDrag: null, diagMove: null });
     return;
   }
-  const { d: nd, dropped } = figureToDiagram(s.scene.objects, s.settings.textWidthCm);
+  const { d: nd, dropped, left } = figureToDiagram(s.scene.objects, s.settings.textWidthCm);
   if (dropped) {
-    const a = await askChoice("Turn the figure into a diagram?", `A diagram holds only text in cells and arrows between them: ${dropped === 1 ? "1 object" : `${dropped} objects`} will be left out (⌘Z brings ${dropped === 1 ? "it" : "them"} back).`, [
+    const a = await askChoice("Turn the figure into a diagram?", `A diagram holds only text in cells, arrows between them and their labels. Left out: ${leftOutText(left)} (⌘Z brings ${dropped === 1 ? "it" : "them"} back).`, [
       { label: "Cancel", value: "cancel" },
       { label: "Make a diagram", value: "ok", primary: true },
     ]);
