@@ -141,8 +141,10 @@ export interface PathObj extends Base {
   holes?: (PathObj | CurveObj)[];
   /** Made with the fill tool between several objects (model/fills.ts): a
    *  point inside the region and the objects around it. It's worked out
-   *  again when they change. */
-  fillOf?: { at: Vec; ids: string[] };
+   *  again when they change. `lost` (only while a drag is going on): its
+   *  region is gone for now; it isn't drawn, and `inside` (the closed
+   *  objects around it that held it) says which region to look for. */
+  fillOf?: { at: Vec; ids: string[]; lost?: { inside: string[] } };
   /** Made as a regular polygon: its number of sides can be changed. */
   regular?: boolean;
   /** Text written along the line (open paths; see CurveObj.text). */

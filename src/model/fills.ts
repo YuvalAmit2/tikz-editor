@@ -94,15 +94,43 @@ const centreOf = (objs: Obj[]): Vec | null => {
   return ps.length ? { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length } : null;
 };
 
+/** The closed objects (of `ids`) that hold the point p. With the open
+ *  objects around it, this is what tells a region apart from its
+ *  neighbours: the lens a∩b is "inside a and b", the rest of a is "inside a". */
+function insideOf(objs: Map<string, Obj>, ids: string[], p: Vec): string[] {
+  const out: string[] = [];
+  for (const i of ids) {
+    const o = objs.get(i);
+    if (!o || !isClosedObj(o)) continue;
+    const poly = outlineOf(o);
+    if (poly && inside(p, poly)) out.push(i);
+  }
+  return out;
+}
+const isClosedObj = (o: Obj) => o.type === "ellipse" || ((o.type === "path" || o.type === "curve") && o.closed);
+
 /** Work linked fills out again when the objects around them changed. A
  *  fill moved by hand (its objects stayed put) is unlinked and stays where
- *  it was put. If its region is gone, it keeps its last shape. */
+ *  it was put. A fill only ever goes to a region that is inside and outside
+ *  the same closed objects as before, and two fills never share a region.
+ *  Like Illustrator's Live Paint, a fill whose region is gone (or that one
+ *  of its objects was deleted with) is dropped when the change is done
+ *  (⌘Z brings both back); during a drag it's only hidden, so dragging back
+ *  brings it back. When two regions merge, the fill of the larger keeps it. */
 export function followFills(scene: Scene, prev: Scene | null, final: boolean, last?: Scene): Scene {
   if (!prev || !scene.objects.some(isLinkedFill)) return scene;
   const now = new Map(scene.objects.map((o) => [o.id, o]));
   const before = new Map(prev.objects.map((o) => [o.id, o]));
-  const shown = new Map((last ?? prev).objects.map((o) => [o.id, o]));
+  const shownScene = last ?? prev;
+  const shown = new Map(shownScene.objects.map((o) => [o.id, o]));
   let changed: Map<string, Obj> | null = null;
+  const drop = new Set<string>();
+  // Fills that found a region this time: the region's key and old area.
+  const placed: { id: string; key: string; seed: Vec; poly: Vec[]; oldArea: number }[] = [];
+  const lose = (f: FillObj, insideIds: string[]) => {
+    if (final) drop.add(f.id);
+    else (changed ??= new Map()).set(f.id, { ...f, fillOf: { ...f.fillOf, lost: { inside: insideIds } } } as Obj);
+  };
   for (const f of scene.objects) {
     if (!isLinkedFill(f)) continue;
     const ids = f.fillOf.ids.filter((i) => now.has(i));
@@ -114,28 +142,38 @@ export function followFills(scene: Scene, prev: Scene | null, final: boolean, la
         const { fillOf, ...rest } = f;
         void fillOf;
         (changed ??= new Map()).set(f.id, rest as Obj);
+      } else if (final && f.fillOf.lost) {
+        drop.add(f.id);
       }
       continue;
     }
+    // Which closed objects held it, as last shown (or when it was lost).
+    const seenF = shown.get(f.id);
+    const seenFill = seenF && isLinkedFill(seenF) ? seenF : f;
+    const was = seenFill.fillOf.lost?.inside ?? insideOf(shown, f.fillOf.ids, seenFill.fillOf.at);
+    // One of the objects around it is gone (deleted): the fill goes with it.
+    if (ids.length < f.fillOf.ids.length) {
+      lose(f, was);
+      continue;
+    }
     const around = ids.map((i) => now.get(i)!);
-    if (!around.length) continue;
     // Where to look for it: where it was last found, that point carried
     // along with its objects, and well inside its current shape.
     const oldF = old && isLinkedFill(old) ? old : f;
-    const seenF = shown.get(f.id);
-    const cands: Vec[] = [...(seenF && isLinkedFill(seenF) ? [seenF.fillOf.at] : []), oldF.fillOf.at, f.fillOf.at];
-    const c0 = centreOf(f.fillOf.ids.map((i) => before.get(i)).filter((o): o is Obj => !!o));
+    const cands: Vec[] = [seenFill.fillOf.at, oldF.fillOf.at, f.fillOf.at];
+    const c0 = centreOf(f.fillOf.ids.map((i) => (seenFill === f ? before : shown).get(i)).filter((o): o is Obj => !!o));
     const c1 = centreOf(around);
-    if (c0 && c1) cands.push({ x: oldF.fillOf.at.x + c1.x - c0.x, y: oldF.fillOf.at.y + c1.y - c0.y });
-    for (const o of [f, oldF]) {
+    if (c0 && c1) cands.push({ x: seenFill.fillOf.at.x + c1.x - c0.x, y: seenFill.fillOf.at.y + c1.y - c0.y });
+    for (const o of [f, oldF, seenFill]) {
       const poly = outlineOf(o);
       const d = poly && deepPoint(poly);
       if (d) cands.push(d);
     }
     const want = new Set(ids);
-    const oldPoly = outlineOf(oldF);
+    const wasKey = [...was].sort().join();
+    const oldPoly = outlineOf(seenFill.fillOf.lost ? oldF : seenFill);
     const oldArea = oldPoly ? polyArea(oldPoly) : 0;
-    let best: { r: Region; at: Vec; score: number } | null = null;
+    let best: { r: Region; at: Vec; seed: Vec; poly: Vec[]; score: number } | null = null;
     const seen = new Set<string>();
     for (const at of cands) {
       const k = `${at.x.toFixed(4)},${at.y.toFixed(4)}`;
@@ -143,23 +181,41 @@ export function followFills(scene: Scene, prev: Scene | null, final: boolean, la
       seen.add(k);
       const r = regionAt(around, at);
       if (!r) continue;
+      const poly = sample(r.pieces);
+      const seed = deepPoint(poly) ?? at;
+      // Inside and outside the same closed objects, or it's another region.
+      if (insideOf(now, ids, seed).sort().join() !== wasKey) continue;
       // The same objects around it, then the size nearest to what it was.
       const common = r.ids.filter((i) => want.has(i)).length;
       const jac = common / (want.size + r.ids.length - common);
-      const area = polyArea(sample(r.pieces));
+      const area = polyArea(poly);
       const score = jac * 10 - Math.abs(area - oldArea) / Math.max(oldArea, 1e-6);
-      if (!best || score > best.score) best = { r, at, score };
+      if (!best || score > best.score) best = { r, at, seed, poly, score };
     }
-    if (!best) continue;
+    if (!best) {
+      lose(f, was);
+      continue;
+    }
+    placed.push({ id: f.id, key: wasKey, seed: best.seed, poly: best.poly, oldArea });
     const shape = regionShape(best.r, f.style, f.id);
-    const next = { ...f, ...shape, style: f.style, fillOf: { at: seedOf(best.r, best.at), ids: f.fillOf.ids } } as Obj;
+    const next = { ...f, ...shape, style: f.style, fillOf: { at: best.seed, ids: f.fillOf.ids } } as Obj;
     if (shape.type === "path") delete (next as Partial<CurveObj>).nodes;
     else delete (next as Partial<PathObj>).pts;
     if (!shape.holes) delete (next as PathObj).holes;
     (changed ??= new Map()).set(f.id, next);
   }
-  if (!changed) return scene;
-  return { ...scene, objects: scene.objects.map((o) => changed!.get(o.id) ?? o) };
+  // Two fills on one region (their regions merged): the larger one keeps it.
+  for (const a of placed)
+    for (const b of placed) {
+      if (a === b || a.key !== b.key || drop.has(a.id) || drop.has(b.id)) continue;
+      if (!inside(b.seed, a.poly) || !inside(a.seed, b.poly)) continue;
+      const loser = a.oldArea >= b.oldArea ? b : a;
+      const lf = changed!.get(loser.id) as FillObj;
+      if (final) drop.add(loser.id);
+      else changed!.set(loser.id, { ...lf, fillOf: { ...lf.fillOf, lost: { inside: loser.key ? loser.key.split(",") : [] } } } as Obj);
+    }
+  if (!changed && !drop.size) return scene;
+  return { ...scene, objects: scene.objects.filter((o) => !drop.has(o.id)).map((o) => changed?.get(o.id) ?? o) };
 }
 
 /** Where a new fill for a region goes in the drawing order: in front of the

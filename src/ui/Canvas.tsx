@@ -385,6 +385,8 @@ function CurveTextView({ o }: { o: Extract<Obj, { type: "curve" | "path" }> }) {
 }
 
 function ObjView({ o, z }: { o: Obj; z: number }) {
+  // A linked fill whose region is gone during a drag isn't drawn.
+  if ((o.type === "path" || o.type === "curve") && o.fillOf?.lost) return null;
   if (hasPathText(o)) return <TextCurveView o={o} z={z} />;
   // Hidden: faint, so it can still be found and selected.
   if (o.hidden)

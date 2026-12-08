@@ -202,6 +202,9 @@ class Store {
     if (this.undoStack.length > 500) this.undoStack.shift();
     this.redoStack = [];
     if (this.sceneHook) scene = this.sceneHook(scene, prev, true);
+    // The hook can drop objects (a fill whose region is gone): unselect them.
+    const sel = extra.selection ?? this.state.selection;
+    if (sel.some((id) => !scene.objects.some((o) => o.id === id))) extra = { ...extra, selection: sel.filter((id) => scene.objects.some((o) => o.id === id)) };
     this.set({ scene, dirty: true, ...extra });
   }
 
