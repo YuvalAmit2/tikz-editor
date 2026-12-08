@@ -233,3 +233,20 @@ test("Figure → Diagram from a hand-drawn figure: text beside a line is its lab
   await page.waitForTimeout(1200);
   await page.screenshot({ path: "test-results/round16-generic-diagram.png" });
 });
+
+test("diagram: a selected cell under the mouse keeps its solid ring (no dashed one over it)", async ({ page }) => {
+  await setup(page);
+  await buildDiagram(page);
+  const ids = await page.evaluate(() => (window as any).__store.get().scene.diagram.cells.slice(0, 2).map((c: any) => c.id));
+  await page.evaluate((ids) => (window as any).__store.set({ selection: ids }), ids);
+  const p = await page.evaluate(() => (window as any).__diagCentre(0, 0));
+  await page.mouse.move(...(await scr(page, p.x, p.y)));
+  await expect(page.getByTestId("hover-cell")).toHaveCount(1);
+  await expect(page.getByTestId("cell-selected")).toHaveCount(2);
+  await expect(page.getByTestId("hover-cell").locator("rect[stroke-dasharray]")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/round16-rings.png" });
+  // An unselected cell still shows the dashed ring when hovered.
+  const q = await page.evaluate(() => (window as any).__diagCentre(2, 2));
+  await page.mouse.move(...(await scr(page, q.x, q.y)));
+  await expect(page.getByTestId("hover-cell").locator("rect[stroke-dasharray]")).toHaveCount(1);
+});

@@ -28,7 +28,7 @@ export function DiagramView({ d, z, view }: { d: Diagram; z: number; view: { min
     <g data-testid="diagram">
       <CellGrid L={L} z={z} view={view} />
       {ha && <ArrowHover a={ha} L={L} z={z} />}
-      {hover && !hoverArrow && !drag && !move && !marquee && <HoverCell L={L} d={d} r={hover.r} c={hover.c} inner={hover.inner} z={z} />}
+      {hover && !hoverArrow && !drag && !move && !marquee && <HoverCell L={L} d={d} r={hover.r} c={hover.c} inner={hover.inner} z={z} selected={selected} />}
       {d.arrows.map((a) => selected.has(a.id) && <ArrowHighlight key={"h" + a.id} a={a} L={L} z={z} />)}
       {d.cells.map((c) => {
         if (!selected.has(c.id)) return null;
@@ -94,8 +94,10 @@ function CellGrid({ L, z, view }: { L: Layout; z: number; view: { minX: number; 
   return <g pointerEvents="none" data-testid="diagram-grid">{out}</g>;
 }
 
-function HoverCell({ L, d, r, c, inner, z }: { L: Layout; d: Diagram; r: number; c: number; inner: boolean; z: number }) {
+function HoverCell({ L, d, r, c, inner, z, selected }: { L: Layout; d: Diagram; r: number; c: number; inner: boolean; z: number; selected: Set<string> }) {
   const cell = cellAt(d, r, c);
+  // A selected cell already has its (solid) ring: no dashed one over it.
+  const ring = !(cell && selected.has(cell.id));
   const R = L.cellRect(r, c);
   const I = L.inner(r, c, cell);
   return (
@@ -105,7 +107,7 @@ function HoverCell({ L, d, r, c, inner, z }: { L: Layout; d: Diagram; r: number;
       ) : (
         <rect x={R.minX} y={R.minY} width={R.maxX - R.minX} height={R.maxY - R.minY} fill={!inner && cell ? "rgba(47,111,237,0.06)" : "rgba(0,0,0,0.025)"} />
       )}
-      <rect x={I.minX} y={I.minY} width={I.maxX - I.minX} height={I.maxY - I.minY} rx={Math.min(I.maxX - I.minX, I.maxY - I.minY) / 2} fill={inner ? "rgba(47,111,237,0.08)" : "none"} stroke={inner ? SEL : "#b9bfc9"} strokeWidth={1 / z} strokeDasharray={`${3 / z} ${3 / z}`} />
+      {ring && <rect data-testid="hover-ring" x={I.minX} y={I.minY} width={I.maxX - I.minX} height={I.maxY - I.minY} rx={Math.min(I.maxX - I.minX, I.maxY - I.minY) / 2} fill={inner ? "rgba(47,111,237,0.08)" : "none"} stroke={inner ? SEL : "#b9bfc9"} strokeWidth={1 / z} strokeDasharray={`${3 / z} ${3 / z}`} />}
     </g>
   );
 }
