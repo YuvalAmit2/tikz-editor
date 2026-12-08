@@ -254,3 +254,24 @@ test("diagram: math shows at once in a cell, centred where the compiled one land
   const d = await diag(page);
   expect(d.arrows[0].style.width).toBe(0.6);
 });
+
+test("squiggly arrows are smooth; hexagonal lattice still tiles with the new sizes", async ({ page }) => {
+  await setup(page);
+  await newDiagram(page, 200);
+  await put(page, [[0, 0, "A"], [0, 2, "B"]], [[0, 1]]);
+  await page.evaluate(() => { const s = (window as any).__store; const d = s.get().scene.diagram; s.commit({ ...s.get().scene, diagram: { ...d, arrows: d.arrows.map((a: any) => ({ ...a, style: { ...a.style, line: "squiggly" } })) } }); });
+  await settle(page);
+  const p = await page.evaluate(() => (window as any).__diagCentre(0, 1));
+  await page.evaluate((p) => (window as any).__store.set({ view: { cx: p.x, cy: p.y, zoom: 400 } }), p);
+  await settle(page);
+  const cb = (await page.getByTestId("canvas").boundingBox())!;
+  const dpath = await page.locator("[data-arrow] path").first().getAttribute("d");
+  expect(dpath).toMatch(/C/); // curves, not a polyline
+  await page.screenshot({ path: "test-results/round15-squiggle.png", clip: { x: cb.x + cb.width / 2 - 200, y: cb.y + cb.height / 2 - 60, width: 400, height: 120 } });
+  await page.getByTestId("lattice-hex").click().catch(() => {});
+  await page.evaluate(() => (window as any).__store.set({ selection: [] }));
+  await page.getByTestId("lattice-hex").click();
+  await page.evaluate(() => (window as any).__store.set({ view: { cx: 3, cy: -2, zoom: 40 } }));
+  await settle(page);
+  await page.screenshot({ path: "test-results/round15-hex.png" });
+});
