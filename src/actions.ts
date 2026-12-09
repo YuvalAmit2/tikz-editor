@@ -410,7 +410,7 @@ export async function switchMode() {
   if (d) {
     const empty = !d.cells.some((c) => c.text.trim()) && !d.arrows.length;
     if (!empty) {
-      const a = await askChoice("Turn the diagram into a figure?", "Its cells become text and its arrows become lines. It won't be a tikz-cd diagram any more (⌘Z goes back).", [
+      const a = await askChoice("Turn the diagram into a figure?", "Its cells become text and its arrows become lines. It won't be a tikz-cd diagram any more.", [
         { label: "Cancel", value: "cancel" },
         { label: "Make a figure", value: "ok", primary: true },
       ]);

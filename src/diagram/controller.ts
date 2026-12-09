@@ -9,7 +9,7 @@ import type { Vec } from "../model/types";
 import { store } from "../store";
 import { addArrow, arrowAt, commitDiagram, defaultLabelSlot, diagram, editCellAt } from "./actions";
 import { layoutOf } from "./labels";
-import { cellAt, moveCells } from "./model";
+import { cellAt, moveCells, type Diagram } from "./model";
 
 export interface DEvent {
   screen: Vec;
@@ -37,7 +37,7 @@ function hover(p: Vec) {
 }
 
 /** Pixels from an arrow (beyond its line) that still pick it. */
-const PICK_PX = 8;
+const PICK_PX = 12;
 
 /** The arrow a click here would pick (not when on a cell's text). */
 function pickArrow(p: Vec, h: ReturnType<typeof hover>) {
@@ -120,10 +120,21 @@ export function diagMove(e: DEvent) {
     }
     case "box": {
       const a = drag.start;
-      store.set({ marquee: { minX: Math.min(a.x, e.world.x), maxX: Math.max(a.x, e.world.x), minY: Math.min(a.y, e.world.y), maxY: Math.max(a.y, e.world.y) } });
+      const b = { minX: Math.min(a.x, e.world.x), maxX: Math.max(a.x, e.world.x), minY: Math.min(a.y, e.world.y), maxY: Math.max(a.y, e.world.y) };
+      // What the rectangle will select is highlighted while it grows.
+      store.set({ marquee: b, selection: boxSelection(d, b, drag.add) });
       return;
     }
   }
+}
+
+/** The cells whose centres are in the box, and the arrows between them, plus `add`. */
+function boxSelection(d: Diagram, b: { minX: number; maxX: number; minY: number; maxY: number }, add: string[]): string[] {
+  const L = layoutOf(d);
+  const cells = d.cells.filter((c) => inside(L.centre(c), b)).map((c) => c.id);
+  const ids = new Set(cells);
+  const arrows = d.arrows.filter((a) => ids.has(a.from) && ids.has(a.to)).map((a) => a.id);
+  return [...new Set([...add, ...cells, ...arrows])];
 }
 
 export function diagUp(_e: DEvent) {
@@ -162,11 +173,7 @@ export function diagUp(_e: DEvent) {
       const b = s.marquee;
       store.set({ marquee: null });
       if (!b) return;
-      const L = layoutOf(d);
-      const cells = d.cells.filter((c) => inside(L.centre(c), b)).map((c) => c.id);
-      const ids = new Set(cells);
-      const arrows = d.arrows.filter((a) => ids.has(a.from) && ids.has(a.to)).map((a) => a.id);
-      store.set({ selection: [...new Set([...g.add, ...cells, ...arrows])] });
+      store.set({ selection: boxSelection(d, b, g.add) });
       return;
     }
   }

@@ -116,6 +116,8 @@ export function Canvas() {
           e.preventDefault(); // keep keyboard focus where we put it (e.g. the label editor)
           (e.target as Element).setPointerCapture?.(e.pointerId);
           (document.activeElement as HTMLElement | null)?.blur?.();
+          // Working on the drawing brings the style panel back from the library.
+          if (e.button === 0 && !isPanning() && store.get().side === "library") store.set({ side: "style" });
           onPointerDown(ev(e));
         }}
         onPointerMove={(e) => onPointerMove(ev(e))}
@@ -783,7 +785,8 @@ function diagCursor(s: AppState): string | undefined {
   if (s.hoverObj) return "pointer";
   const h = s.diagHover;
   if (!h) return undefined;
-  if (h.inner) return "crosshair";
+  // Over a cell's text, as over an arrow: a click does something (the cross stays while an arrow is being dragged).
+  if (h.inner) return "pointer";
   return s.scene.diagram!.cells.some((c) => c.r === h.r && c.c === h.c) ? "grab" : undefined;
 }
 

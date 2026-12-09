@@ -46,7 +46,7 @@ export function DiagramPanel() {
         <>
           <section>
             <h4>Stroke</h4>
-            <Swatches testid="arrow-swatches" value={st.color} onPick={(c) => setArrowStyle({ color: c ?? "black" })} />
+            <Swatches stroke testid="arrow-swatches" value={st.color} onPick={(c) => setArrowStyle({ color: c ?? "black" })} />
           </section>
           <section>
             <h4>Thickness</h4>
@@ -425,8 +425,7 @@ export function TipIcon({ kind, dir, flip }: { kind: DTip | "dot"; dir: 1 | -1; 
   const g = (d: string) => <path d={d} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />;
   const head = (x: number) => g(`M${x - 4} 3.5Q${x - 1.2} 6.4 ${x} 8Q${x - 1.2} 9.6 ${x - 4} 12.5`);
   let body: React.ReactNode = null;
-  if (kind === "none") body = <circle cx="10" cy="8" r="0.9" fill="currentColor" opacity="0.35" />;
-  if (kind === "arrow") body = head(12);
+    if (kind === "arrow") body = head(12);
   if (kind === "twohead") body = <>{head(10)}{head(14)}</>;
   if (kind === "bar") body = g("M10 3v10");
   // The hook bulges out past the line end (right for an end), curling up (down when flipped).

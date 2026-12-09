@@ -117,14 +117,14 @@ function HoverCell({ L, d, r, c, inner, z, selected }: { L: Layout; d: Diagram; 
 function ArrowHighlight({ a, L, z }: { a: DiagArrow; L: Layout; z: number }) {
   const g = L.arrow(a);
   if (!g) return null;
-  return <path d={bezD(bezSlice(g.bez, g.t0, g.t1))} fill="none" stroke={SEL} strokeOpacity={0.28} strokeWidth={10 / z} strokeLinecap="round" pointerEvents="none" data-testid="arrow-selected" />;
+  return <path d={bezD(bezSlice(g.bez, g.t0, g.t1))} fill="none" stroke={SEL} strokeOpacity={0.28} strokeWidth={15 / z} strokeLinecap="round" pointerEvents="none" data-testid="arrow-selected" />;
 }
 
 /** The arrow a click would pick: a thin band along it (as in figures). */
 function ArrowHover({ a, L, z }: { a: DiagArrow; L: Layout; z: number }) {
   const g = L.arrow(a);
   if (!g) return null;
-  return <HoverBand d={bezD(bezSlice(g.bez, g.t0, g.t1))} z={z} lineCm={ptToCm(a.style.width) * (a.style.line === "double" ? 3.2 : 1)} testid="arrow-hover" />;
+  return <HoverBand d={bezD(bezSlice(g.bez, g.t0, g.t1))} z={z} lineCm={ptToCm(a.style.width) * (a.style.line === "double" ? 3.2 : 1)} px={10} testid="arrow-hover" />;
 }
 
 function DragPreview({ L, d, drag, z }: { L: Layout; d: Diagram; drag: NonNullable<AppState["diagDrag"]>; z: number }) {

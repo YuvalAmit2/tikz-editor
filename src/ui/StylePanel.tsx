@@ -46,7 +46,12 @@ export function K({ k }: { k: string }) {
   return show ? <span className="pkey">{k}</span> : null;
 }
 
-export function Swatches({ value, onPick, allowNone, testid }: { value: string | null; onPick: (c: string | null) => void; allowNone?: boolean; testid: string }) {
+/** Stroke colours, in the order the user asked for: row one ends with the colour picker. */
+export const STROKE_ROW1 = ["black", "darkgray", "lightgray", "brown", "white"];
+export const STROKE_ROW2 = ["red", "orange", "yellow!70!black", "green!60!black", "blue", "violet"];
+const STROKE_NAMES: Record<string, string> = { darkgray: "dark grey", lightgray: "light grey", "yellow!70!black": "dark yellow", "green!60!black": "green", violet: "purple" };
+
+export function Swatches({ value, onPick, allowNone, testid, stroke }: { value: string | null; onPick: (c: string | null) => void; allowNone?: boolean; testid: string; stroke?: boolean }) {
   const [picking, setPicking] = useState(false);
   const settings = useStore((s) => s.settings);
   const custom = settings.customColors ?? [];
@@ -55,29 +60,47 @@ export function Swatches({ value, onPick, allowNone, testid }: { value: string |
     void saveSettings({ ...store.get().settings, customColors: [c, ...custom.filter((x) => x !== c)].slice(0, 10) });
     onPick(c);
   };
+  const none = allowNone && (
+    <button className={"swatch none" + (value === null ? " active" : "")} title="None" onClick={() => onPick(null)}>
+      <svg width="18" height="18"><path d="M3 15L15 3" stroke="#d33" strokeWidth="1.5" /></svg>
+    </button>
+  );
+  const one = (c: string) => (
+    <button key={c} className={"swatch" + (value === c ? " active" : "")} title={stroke ? STROKE_NAMES[c] ?? c : c} onClick={() => onPick(c)}>
+      <span style={{ background: xcolorCss(c) }} className={c === "white" ? "white" : undefined} />
+    </button>
+  );
+  const customs = custom.map((c) => (
+    <button key={c} className={"swatch" + (value === c ? " active" : "")} title="Your colour (right-click to remove)" onClick={() => onPick(c)} onContextMenu={(e) => {
+      e.preventDefault();
+      void saveSettings({ ...store.get().settings, customColors: custom.filter((x) => x !== c) });
+    }}>
+      <span style={{ background: xcolorCss(c) }} />
+    </button>
+  ));
+  const more = (
+    <button className="swatch more" title="Pick any colour" onClick={() => setPicking(!picking)} data-testid={testid + "-more"}>
+      <span />
+    </button>
+  );
   return (
-    <div className="swatches" data-testid={testid}>
-      {allowNone && (
-        <button className={"swatch none" + (value === null ? " active" : "")} title="None" onClick={() => onPick(null)}>
-          <svg width="18" height="18"><path d="M3 15L15 3" stroke="#d33" strokeWidth="1.5" /></svg>
-        </button>
+    <div className={"swatches" + (stroke ? " six" : "")} data-testid={testid}>
+      {stroke ? (
+        <>
+          {STROKE_ROW1.map(one)}
+          {more}
+          {STROKE_ROW2.map(one)}
+          {none}
+          {customs}
+        </>
+      ) : (
+        <>
+          {none}
+          {PALETTE.map(one)}
+          {customs}
+          {more}
+        </>
       )}
-      {PALETTE.map((c) => (
-        <button key={c} className={"swatch" + (value === c ? " active" : "")} title={c} onClick={() => onPick(c)}>
-          <span style={{ background: xcolorCss(c) }} className={c === "white" ? "white" : undefined} />
-        </button>
-      ))}
-      {custom.map((c) => (
-        <button key={c} className={"swatch" + (value === c ? " active" : "")} title="Your colour (right-click to remove)" onClick={() => onPick(c)} onContextMenu={(e) => {
-          e.preventDefault();
-          void saveSettings({ ...store.get().settings, customColors: custom.filter((x) => x !== c) });
-        }}>
-          <span style={{ background: xcolorCss(c) }} />
-        </button>
-      ))}
-      <button className="swatch more" title="Pick any colour" onClick={() => setPicking(!picking)} data-testid={testid + "-more"}>
-        <span />
-      </button>
       {picking && <ColorPicker initial={value} onPick={pickCustom} onClose={() => setPicking(false)} />}
     </div>
   );
@@ -232,7 +255,7 @@ function FigurePanel() {
 
       <section>
         <h4>{onlyLabels ? "Text colour" : onlyPoints ? "Colour" : "Stroke"}</h4>
-        <Swatches testid="stroke-swatches" value={st.stroke} allowNone={!onlyLabels && !onlyPoints} onPick={(c) => applyStyle({ stroke: c })} />
+        <Swatches stroke testid="stroke-swatches" value={st.stroke} allowNone={!onlyLabels && !onlyPoints} onPick={(c) => applyStyle({ stroke: c })} />
       </section>
 
       {!onlyLabels && !onlyPoints && (

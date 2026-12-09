@@ -1047,3 +1047,5 @@ button {
   opacity: 0.3;
   pointer-events: none;
 }
+
+.swatches.six { grid-template-columns: repeat(6, 30px); }

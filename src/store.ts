@@ -123,6 +123,12 @@ type Listener = () => void;
 /** What's cleared when another figure is shown. */
 const TAB_RESET: Partial<AppState> = { hoverObj: null, editingLabel: null, pointEdit: null, activeNode: null, preview: [], marquee: null, lasso: null, snap: null, pieceSel: null, pieceHover: null, menu: null, guides: [], insertHint: null, diagHover: null, diagDrag: null, diagMove: null };
 
+/** The selected ids that still exist in a scene (figure objects, or a diagram's cells and arrows). */
+function keepSelected(sel: string[], sc: Scene): string[] {
+  const d = sc.diagram;
+  return sel.filter((id) => sc.objects.some((o) => o.id === id) || (d && (d.cells.some((c) => c.id === id) || d.arrows.some((a) => a.id === id))));
+}
+
 class Store {
   state: AppState = {
     scene: emptyScene(),
@@ -225,14 +231,14 @@ class Store {
     const prev = this.undoStack.pop();
     if (!prev) return;
     this.redoStack.push(this.state.scene);
-    this.set({ scene: prev, dirty: true, selection: this.state.selection.filter((id) => prev.objects.some((o) => o.id === id)), pointEdit: null, editingLabel: null });
+    this.set({ scene: prev, dirty: true, selection: keepSelected(this.state.selection, prev), pointEdit: null, editingLabel: null });
   }
 
   redo() {
     const next = this.redoStack.pop();
     if (!next) return;
     this.undoStack.push(this.state.scene);
-    this.set({ scene: next, dirty: true, selection: this.state.selection.filter((id) => next.objects.some((o) => o.id === id)), pointEdit: null, editingLabel: null });
+    this.set({ scene: next, dirty: true, selection: keepSelected(this.state.selection, next), pointEdit: null, editingLabel: null });
   }
 
   resetHistory() {

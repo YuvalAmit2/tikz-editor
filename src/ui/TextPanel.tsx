@@ -28,6 +28,9 @@ function editText(id: string): string | null {
   return o ? o.text : null;
 }
 
+let markOpened: (() => void) | null = null;
+const setEditOpened = (f: () => void) => (markOpened = f);
+
 /** Scene before the current edit session (for one undo step per edit). */
 let sessionBefore: Scene | null = null;
 let sessionLabel: string | null = null;
@@ -115,6 +118,9 @@ export function TextPanel() {
       autoClosingOvertype: "never",
     });
     ed.current = editor;
+    let openVersion = -1;
+    editor.onDidChangeModel(() => (openVersion = -1));
+    setEditOpened(() => (openVersion = editor.getModel()!.getAlternativeVersionId()));
     setFocusEditorEnd(() => {
       editor.focus();
       editor.setPosition(editor.getModel()!.getFullModelRange().getEndPosition());
@@ -136,6 +142,12 @@ export function TextPanel() {
     }, "!suggestWidgetVisible");
     editor.addCommand(monaco.KeyCode.Escape, finish, "!suggestWidgetVisible && !inSnippetMode");
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyT, () => toggleTextMode());
+    // ⌘Z undoes typing here; with nothing typed yet it undoes the drawing (a colour
+    // just changed in the panel, say) and the object stays selected.
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ, () => {
+      if (editor.getModel()!.getAlternativeVersionId() !== openVersion) editor.trigger("keyboard", "undo", null);
+      else store.undo();
+    });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
       finish();
       void saveAndHide();
@@ -185,6 +197,7 @@ export function TextPanel() {
     if (editingLabel.startsWith("cell:") && text) editor.setSelection(model.getFullModelRange());
     else editor.setPosition(end);
     editor.focus();
+    markOpened?.();
     // Again after the click that started the edit has finished.
     requestAnimationFrame(() => {
       if (store.get().editingLabel === editingLabel) editor.focus();
