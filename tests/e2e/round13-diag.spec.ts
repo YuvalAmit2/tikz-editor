@@ -85,8 +85,7 @@ test("labels on both sides and in the middle, upright or along; ⋅ and ↺ butt
   const [ax, ay] = await cell(page, 0, 1);
   await page.mouse.click(ax, ay);
   expect((await page.evaluate(() => (window as any).__store.get().selection)).length).toBe(1);
-  // Round 15: + adds a label (left first, then right); "Aligned" is a checkbox.
-  await page.getByTestId("label-add").click();
+  // Round 17: clicking an arrow opens its (left) label at once; + adds the next (right); "Aligned" is a checkbox.
   await page.keyboard.type("f");
   await page.keyboard.press("Enter");
   await page.getByTestId("label-add").click();
@@ -134,7 +133,7 @@ test("cells move by their outer part; empty outer parts select with a box", asyn
   d = await diag(page);
   expect(d.cells.find((c: any) => c.text === "B")).toMatchObject({ r: 0, c: 2 });
   // A box from an empty cell's outer part takes C and D and their arrow.
-  const a = await cell(page, 1, -1, -0.5, 0.5);
+  const a = await cell(page, 1, -1, -0.7, 0.7);
   const b = await cell(page, 3, 3);
   await page.mouse.move(...a);
   await page.mouse.down();
@@ -183,7 +182,7 @@ test("panel: ends, line, sliders, sizes, lattice; save, reopen and compile", asy
   await page.getByTestId("text-size").fill("1");
   expect((await diag(page)).font).toBe("\\footnotesize");
   await page.getByTestId("preset-normal").click();
-  expect((await diag(page)).colSep).toBeCloseTo(14 / 8, 5);
+  expect((await diag(page)).colSep).toBeCloseTo(14 / 9, 5);
   // (Round 15: the text height marks switch is only in Settings.)
   // Save as a .diag, reopen it in a new tab.
   const dir = mkdtempSync(path.join(os.tmpdir(), "diag-e2e-"));

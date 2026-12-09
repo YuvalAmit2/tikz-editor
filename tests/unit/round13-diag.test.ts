@@ -47,8 +47,8 @@ describe("diagram layout", () => {
     // Shrinking col sep brings A and B closer.
     const L2 = new Layout({ ...d, colSep: d.colSep / 2 }, M);
     expect(L2.x(2) - L2.x(0)).toBeLessThan(L.x(2) - L.x(0));
-    // The default (round 15): 8 empty cells across the text width.
-    expect(emptyDiagram(14).colSep * 8).toBeCloseTo(14, 5);
+    // The default (round 17): 9 empty cells across the text width.
+    expect(emptyDiagram(14).colSep * 9).toBeCloseTo(14, 5);
   });
 
   it("finds cells under points, also on the hexagonal lattice", () => {

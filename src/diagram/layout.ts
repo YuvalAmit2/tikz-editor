@@ -17,7 +17,7 @@ export interface Measure {
 }
 
 /** Space between a cell's text and an arrow end (≈ tikz-cd's cell inner sep). */
-export const CELL_PAD = 0.12;
+export const CELL_PAD = 0.2;
 /** One step of tikz-cd's "shift left" (0.56ex ≈ 2.5pt), in cm. */
 export const SHIFT_STEP = 0.088;
 /** Degrees of bend per step of "curve". */
@@ -150,10 +150,11 @@ export class Layout {
     const R = this.cellRect(r, c);
     const p = { x: (R.minX + R.maxX) / 2, y: (R.minY + R.maxY) / 2 };
     const s = cell ? this.textSize(cell) : null;
-    // Around the text (a little more for tiny text); an empty cell: its middle.
-    const hw = Math.min((R.maxX - R.minX) * 0.4, s ? Math.max(s.w / 2 + 0.1, 0.22) : (R.maxX - R.minX) * 0.27);
-    const hh = Math.min((R.maxY - R.minY) * 0.4, s ? Math.max(s.h / 2 + 0.1, 0.22) : (R.maxY - R.minY) * 0.27);
-    return { minX: p.x - hw, maxX: p.x + hw, minY: p.y - hh, maxY: p.y + hh };
+    // A square: around the text (a little more for tiny text); an empty cell:
+    // its middle. Never more than 0.4 of the cell's shorter side.
+    const small = Math.min(R.maxX - R.minX, R.maxY - R.minY);
+    const h = Math.min(small * 0.4, s ? Math.max(Math.max(s.w, s.h) / 2 + 0.15, 0.32) : small * 0.34);
+    return { minX: p.x - h, maxX: p.x + h, minY: p.y - h, maxY: p.y + h };
   }
 
   /** The (row, column) of the cell nearest to a point. */

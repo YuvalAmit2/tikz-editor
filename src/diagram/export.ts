@@ -15,11 +15,13 @@ import { Layout } from "./layout";
 
 export const DIAG_MARKER = "%tikz-editor-diagram ";
 
-const START: Record<DTip, string> = { none: "tikzcd cap", arrow: "tikzcd to", twohead: "tikzcd double to", bar: "tikzcd bar", hook: "tikzcd right hook" };
-const END: Record<DTip, string> = { none: "tikzcd cap", arrow: "tikzcd to", twohead: "tikzcd double to", bar: "tikzcd bar", hook: "tikzcd left hook" };
+const START0: Record<DTip, string> = { none: "tikzcd cap", arrow: "tikzcd to", twohead: "tikzcd double to", bar: "tikzcd bar", hook: "tikzcd right hook" };
+const END0: Record<DTip, string> = { none: "tikzcd cap", arrow: "tikzcd to", twohead: "tikzcd double to", bar: "tikzcd bar", hook: "tikzcd left hook" };
 
 /** tikz-cd keys for the two ends (named keys where tikz-cd has them). */
-export function tipKeys(start: DTip, end: DTip, line: DLine): string[] {
+export function tipKeys(start: DTip, end: DTip, line: DLine, flip = false): string[] {
+  const START = flip ? { ...START0, hook: "tikzcd left hook" } : START0;
+  const END = flip ? { ...END0, hook: "tikzcd right hook" } : END0;
   const exec = (s: string, e: string) => [`/utils/exec={\\pgfsetarrows{${s}-${e}}}`];
   if (line === "double") {
     const named: Record<string, string> = { "none-arrow": "Rightarrow", "arrow-none": "Leftarrow", "arrow-arrow": "Leftrightarrow", "none-none": "equals", "bar-arrow": "Mapsto", "arrow-bar": "Mapsfrom" };
@@ -28,6 +30,7 @@ export function tipKeys(start: DTip, end: DTip, line: DLine): string[] {
     const imp = (t: DTip, map: Record<DTip, string>) => (t === "none" ? "tikzcd implies cap" : t === "arrow" ? "tikzcd implies" : t === "bar" ? "tikzcd implies bar" : map[t]);
     return ["Rightarrow", ...exec(imp(start, START), imp(end, END))];
   }
+  if (flip && (start === "hook" || end === "hook")) return exec(START[start], END[end]);
   const fixStart: Partial<Record<DTip, string[]>> = { none: ["no tail"], arrow: [], bar: ["maps to"], hook: ["hook"] };
   if (end === "bar" || end === "hook") {
     const f = fixStart[start];
@@ -67,7 +70,7 @@ function arrowOpts(a: DiagArrow, L: Layout, rc: (id: string) => string): string[
     o.push(quote(text) + (lo.length ? `{${lo.join(",")}}` : ""));
   }
   const st = a.style;
-  o.push(...tipKeys(st.start, st.end, st.line));
+  o.push(...tipKeys(st.start, st.end, st.line, !!st.hookFlip));
   if (st.line === "dashed" || st.line === "dotted" || st.line === "squiggly") o.push(st.line);
   if (a.curve) o.push(`bend ${a.curve > 0 ? "left" : "right"}=${fmt(Math.abs(a.curve) * 15)}`);
   if (a.offset) o.push(`shift ${a.offset > 0 ? "right" : "left"}${Math.abs(a.offset) === 1 ? "" : "=" + fmt(Math.abs(a.offset))}`);

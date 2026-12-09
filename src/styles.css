@@ -1026,3 +1026,24 @@ button {
 .more-menu .kind-row svg { flex-shrink: 0; }
 .more-menu button:disabled { opacity: 0.4; cursor: default; }
 .more-menu button.checked { color: var(--accent); }
+
+/* A faint dot on the buttons of the diagram panel that would change the drawing if clicked. The active
+   one loses it (clicking it again does nothing), except a hook, which a second click flips. */
+.diag-panel .arrow-grid .col button,
+.diag-panel .widths button,
+.diag-panel .seg button { position: relative; }
+.diag-panel .arrow-grid .col button:not(.active)::after,
+.diag-panel .widths button:not(.active)::after,
+.diag-panel .seg button:not(.active)::after,
+.diag-panel .arrow-grid .col button.again::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.3;
+  pointer-events: none;
+}

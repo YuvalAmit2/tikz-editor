@@ -11,6 +11,7 @@ import { saveAndHide } from "../actions";
 import { DEFAULT_SNIPPET_FILE } from "../model/settings";
 import { finishEdit, parseTarget, targetText, withTargetText } from "../diagram/model";
 import { arrowLabel, cellLabel } from "../diagram/labels";
+import { setFocusEditorEnd } from "../diagram/actions";
 
 /** The diagram text being edited (a cell or an arrow label), if any. */
 function diagTarget(id: string | null) {
@@ -114,6 +115,10 @@ export function TextPanel() {
       autoClosingOvertype: "never",
     });
     ed.current = editor;
+    setFocusEditorEnd(() => {
+      editor.focus();
+      editor.setPosition(editor.getModel()!.getFullModelRange().getEndPosition());
+    });
     installTyping(editor);
 
     const finish = () => {
@@ -152,7 +157,10 @@ export function TextPanel() {
       store.preview(store.withReplaced([{ ...o, text }]));
       store.set({ dirty: true });
     });
-    return () => editor.dispose();
+    return () => {
+      setFocusEditorEnd(null);
+      editor.dispose();
+    };
   }, []);
 
   // Start an edit session when a label is chosen for editing.
@@ -173,7 +181,9 @@ export function TextPanel() {
     if (editor.getValue() !== text) editor.setValue(text);
     const model = editor.getModel()!;
     const end = model.getFullModelRange().getEndPosition();
-    editor.setPosition(end);
+    // A cell's text starts out selected (delete clears it); a label's has the cursor at the end.
+    if (editingLabel.startsWith("cell:") && text) editor.setSelection(model.getFullModelRange());
+    else editor.setPosition(end);
     editor.focus();
     // Again after the click that started the edit has finished.
     requestAnimationFrame(() => {

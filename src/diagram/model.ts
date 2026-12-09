@@ -3,7 +3,7 @@
 // that size themselves, dragging between cells to make an arrow, the arrow
 // options: position, offset, curve, length) follows quiver
 // (https://q.uiver.app, MIT licence, by Nathanael Arkor); the code is our own.
-import { newId, type FontSize } from "../model/types";
+import { FONT_SIZES, newId, type FontSize } from "../model/types";
 
 /** What goes at an end of an arrow. */
 export type DTip = "none" | "arrow" | "twohead" | "hook" | "bar";
@@ -48,6 +48,8 @@ export interface ArrowStyle {
   line: DLine;
   start: DTip;
   end: DTip;
+  /** Hooks curl the other way (clicking the hook button again). */
+  hookFlip?: boolean;
 }
 
 export interface DiagArrow {
@@ -87,7 +89,7 @@ export const DEFAULT_ARROW_STYLE: ArrowStyle = { color: "black", width: 0.6, lin
  *  fit down the text height and across the text width. Whole numbers, so
  *  empty cells line up with the page marks (an even count down: the half
  *  text height mark too). The middle one is the normal size. */
-export const COLS_ACROSS = [12, 11, 10, 9, 8, 7, 6, 5, 4];
+export const COLS_ACROSS = [13, 12, 11, 10, 9, 8, 7, 6, 5];
 export const ROWS_DOWN = [24, 22, 20, 18, 16, 14, 12, 10, 8];
 export const NORMAL_SIZE = 4;
 
@@ -102,9 +104,23 @@ export function sizeStep(sep: number, total: number, counts: number[]): number {
   return best;
 }
 
-/** Normal size: eight empty cells across the text width, sixteen down its height. */
+/** Normal size: nine empty cells across the text width, sixteen down its height. */
 export function emptyDiagram(textWidthCm = 15.9, textHeightCm = 23.9): Diagram {
   return { lattice: "square", colSep: colSepAt(NORMAL_SIZE, textWidthCm), rowSep: rowSepAt(NORMAL_SIZE, textHeightCm), font: "", cells: [], arrows: [] };
+}
+
+/** The diagram's text size set to `font`; cells with a size of their own move
+ *  by the same number of steps (so the Text slider changes them too). */
+export function withFont(d: Diagram, font: FontSize): Diagram {
+  const delta = FONT_SIZES.indexOf(font) - FONT_SIZES.indexOf(d.font);
+  if (!delta) return { ...d, font };
+  const last = FONT_SIZES.length - 1;
+  const cells = d.cells.map((c) => {
+    if (c.font === undefined) return c;
+    const f = FONT_SIZES[Math.max(0, Math.min(last, FONT_SIZES.indexOf(c.font) + delta))];
+    return { ...c, font: f === font ? undefined : f };
+  });
+  return { ...d, font, cells };
 }
 
 export const round2 = (x: number) => Math.round(x * 100) / 100;
@@ -202,6 +218,11 @@ export function finishEdit(d: Diagram, t: EditTarget): Diagram {
         return { ...a, labels };
       }),
     };
+  }
+  // A cell with nothing in it can't stay: it goes, or (with arrows) becomes a \bullet, as in quiver.
+  const cell = d.cells.find((c) => c.id === t.id);
+  if (cell && cell.text.trim() === "" && d.arrows.some((a) => a.from === cell.id || a.to === cell.id)) {
+    return { ...d, cells: d.cells.map((c) => (c.id === cell.id ? { ...c, text: "\\bullet" } : c)) };
   }
   return tidy(d);
 }

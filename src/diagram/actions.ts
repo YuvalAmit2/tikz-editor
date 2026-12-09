@@ -55,7 +55,7 @@ export function addArrow(from: { r: number; c: number }, to: { r: number; c: num
   const a = ensureCell(d, from.r, from.c, "\\bullet");
   const b = ensureCell(a.d, to.r, to.c, "\\bullet");
   d = b.d;
-  const arrow = newArrow(a.id, b.id, newStyle);
+  const arrow = newArrow(a.id, b.id, { ...newStyle, start: "none", end: "arrow", hookFlip: undefined });
   commitDiagram({ ...d, arrows: [...d.arrows, arrow] }, { selection: [arrow.id] });
   // Straight on to its label (an empty label goes again when the editor closes).
   store.set({ editingLabel: `lab:${arrow.id}:left` });
@@ -66,11 +66,23 @@ export function editCellAt(r: number, c: number) {
   const d = diagram();
   if (!d) return;
   const have = cellAt(d, r, c);
-  if (have) return store.set({ selection: [have.id], editingLabel: "cell:" + have.id });
+  if (have) {
+    // Already writing in it: the click puts the cursor at the end of the text.
+    if (store.get().editingLabel === "cell:" + have.id) return focusEditorEnd();
+    return store.set({ selection: [have.id], editingLabel: "cell:" + have.id });
+  }
   const { d: d2, id } = ensureCell(d, r, c, "");
   store.preview({ ...store.get().scene, diagram: d2 });
   store.set({ selection: [id], editingLabel: "cell:" + id });
 }
+
+/** Which label an arrow's editor opens on: the left one, or the middle one when only that exists. */
+export const defaultLabelSlot = (a: DiagArrow): LabelSlot => (a.labels.left || !a.labels.mid ? "left" : "mid");
+
+/** Set by the text panel: focus its editor with the cursor at the end. */
+let focusEnd: (() => void) | null = null;
+export const setFocusEditorEnd = (f: (() => void) | null) => (focusEnd = f);
+const focusEditorEnd = () => focusEnd?.();
 
 export function editArrowLabel(id: string, slot: LabelSlot) {
   store.set({ selection: [id], editingLabel: `lab:${id}:${slot}` });
@@ -90,7 +102,11 @@ export function changeArrows(f: (a: DiagArrow) => DiagArrow, styleOnly?: Partial
   if (!d) return;
   const sel = new Set(selectedArrows(d).map((a) => a.id));
   // New arrows take the look last picked.
-  if (styleOnly) newStyle = { ...newStyle, ...styleOnly };
+  // (not the ends: every new arrow starts with a blank base and one head)
+  if (styleOnly) {
+    const { start: _s, end: _e, hookFlip: _h, ...rest } = styleOnly;
+    newStyle = { ...newStyle, ...rest };
+  }
   if (!sel.size) {
     store.set({ style: { ...store.get().style } }); // redraw the panel
     return;
@@ -215,7 +231,7 @@ export function diagKey(e: KeyboardEvent): boolean {
     const arrows = selectedArrows(d);
     e.preventDefault();
     if (cells.length === 1) store.set({ editingLabel: "cell:" + cells[0].id });
-    else if (arrows.length === 1) editArrowLabel(arrows[0].id, arrows[0].labels.left || !arrows[0].labels.mid ? "left" : "mid");
+    else if (arrows.length === 1) editArrowLabel(arrows[0].id, defaultLabelSlot(arrows[0]));
     else if (s.diagHover) editCellAt(s.diagHover.r, s.diagHover.c);
     return true;
   }

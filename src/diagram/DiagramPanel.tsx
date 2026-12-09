@@ -2,13 +2,14 @@
 // selected cells' colour and size, the selected arrows' style (ends and line
 // laid out as in quiver: start | line | end), labels and placement.
 import { useRef, useState } from "react";
+import { layoutOf } from "./labels";
 import { saveSelectionToLibrary } from "../library";
 import { FONT_SIZES, LINE_WIDTHS, type FontSize } from "../model/types";
 import type { Scene } from "../model/types";
 import { store, useStore } from "../store";
 import { K, Seg, Swatches } from "../ui/StylePanel";
 import { changeArrows, changeCells, deleteDiagSelection, editArrowLabel, newArrowStyle, setArrowStyle, setDiagram } from "./actions";
-import { COLS_ACROSS, LABEL_SLOTS, NORMAL_SIZE, ROWS_DOWN, SIZE_PRESETS, colSepAt, rowSepAt, sizeStep, type DLine, type DTip, type DiagArrow, type DiagLabel, type Diagram, type LabelSlot } from "./model";
+import { withFont, COLS_ACROSS, LABEL_SLOTS, NORMAL_SIZE, ROWS_DOWN, SIZE_PRESETS, colSepAt, rowSepAt, sizeStep, type DLine, type DTip, type DiagArrow, type DiagLabel, type Diagram, type LabelSlot } from "./model";
 
 const FONT_GLYPH = (i: number) => <span style={{ fontFamily: "Georgia, serif", fontSize: [9, 10.5, 12, 13.5, 15, 17, 19.5][i] }}>A</span>;
 
@@ -22,7 +23,7 @@ export function DiagramPanel() {
   const nothing = cells.length === 0 && arrows.length === 0;
   const st = arrows[0]?.style ?? newArrowStyle();
   return (
-    <div data-testid="diagram-panel">
+    <div data-testid="diagram-panel" className="diag-panel">
       {nothing && <div className="panel-title">Diagram</div>}
       {nothing && <DiagramSection d={d} />}
 
@@ -60,7 +61,7 @@ export function DiagramPanel() {
           </section>
           <section>
             <h4>Arrow</h4>
-            <ArrowGrid start={st.start} end={st.end} line={st.line} />
+            <ArrowGrid start={st.start} end={st.end} line={st.line} flip={!!st.hookFlip} />
           </section>
           <PlacementSection a={arrows[0]} />
         </>
@@ -97,11 +98,11 @@ function DiagramSection({ d }: { d: Diagram }) {
       <div className="sliders">
         <Slider label="Row sep" testid="row-sep" min={0} max={ROWS_DOWN.length - 1} step={1} mid={NORMAL_SIZE} value={sizeStep(d.rowSep, th, ROWS_DOWN)} onChange={(v) => ({ ...d, rowSep: rowSepAt(v, th) })} />
         <Slider label="Col sep" testid="col-sep" min={0} max={COLS_ACROSS.length - 1} step={1} mid={NORMAL_SIZE} value={sizeStep(d.colSep, tw, COLS_ACROSS)} onChange={(v) => ({ ...d, colSep: colSepAt(v, tw) })} />
-        <Slider label="Text" testid="text-size" min={0} max={FONT_SIZES.length - 1} step={1} mid={FONT_SIZES.indexOf("")} value={fi} onChange={(v) => ({ ...d, font: FONT_SIZES[Math.round(v)] })} />
+        <Slider label="Text" testid="text-size" min={0} max={FONT_SIZES.length - 1} step={1} mid={FONT_SIZES.indexOf("")} value={fi} onChange={(v) => withFont(sliderBefore?.diagram ?? d, FONT_SIZES[Math.round(v)])} />
       </div>
       <div className="presets-row" data-testid="size-presets">
         {SIZE_PRESETS.map((p) => (
-          <button key={p.name} className="text-btn" onClick={() => setDiagram({ colSep: colSepAt(p.step, tw), rowSep: rowSepAt(p.step, th), font: p.font })} data-testid={"preset-" + p.name.toLowerCase()}>
+          <button key={p.name} className="text-btn" onClick={() => setDiagram({ ...withFont(d, p.font), colSep: colSepAt(p.step, tw), rowSep: rowSepAt(p.step, th) })} data-testid={"preset-" + p.name.toLowerCase()}>
             {p.name}
           </button>
         ))}
@@ -242,6 +243,45 @@ function ArrowRange({ i, value, set }: { i: 0 | 1; value: number; set: (a: DiagA
   );
 }
 
+/** The way an arrow runs on the page, in whole steps of 45° (0: right, 2: up, counterclockwise). */
+export function arrowDirection(d: Diagram, a: DiagArrow): number {
+  const L = layoutOf(d);
+  const A = d.cells.find((c) => c.id === a.from);
+  const B = d.cells.find((c) => c.id === a.to);
+  if (!A || !B) return 0;
+  const p = L.centre(A), q = L.centre(B);
+  return (((Math.round(Math.atan2(q.y - p.y, q.x - p.x) / (Math.PI / 4)) % 8) + 8) % 8);
+}
+
+/** A line (one of four: horizontal, vertical, two diagonals) with a small head
+ *  for its direction, and an outlined empty cell where the label goes:
+ *  left of the arrow, on it, or right of it. */
+export function SlotIcon({ slot, dir }: { slot: LabelSlot; dir: number }) {
+  const th = (dir * Math.PI) / 4;
+  // Screen coordinates (y down): along the arrow, and to its left.
+  const t = { x: Math.cos(th), y: -Math.sin(th) };
+  const l = { x: -Math.sin(th), y: -Math.cos(th) };
+  const c = { x: 14, y: 11 };
+  const R = 8.5;
+  const a = { x: c.x - t.x * R, y: c.y - t.y * R };
+  const b = { x: c.x + t.x * R, y: c.y + t.y * R };
+  const off = slot === "mid" ? 0 : slot === "left" ? 1 : -1;
+  const k = off * 7;
+  const box = { x: c.x + l.x * k, y: c.y + l.y * k };
+  const hd = (s: number) => ({ x: b.x - t.x * 3.2 + s * l.x * 2.4, y: b.y - t.y * 3.2 + s * l.y * 2.4 });
+  const gap = slot === "mid" ? 3.6 : 0;
+  const a2 = { x: c.x - t.x * gap, y: c.y - t.y * gap };
+  const b2 = { x: c.x + t.x * gap, y: c.y + t.y * gap };
+  return (
+    <svg width="28" height="22" viewBox="0 0 28 22" data-testid={"slot-icon-" + slot} data-dir={dir}>
+      <g fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d={`M${a.x} ${a.y}L${a2.x} ${a2.y}M${b2.x} ${b2.y}L${b.x} ${b.y}M${hd(1).x} ${hd(1).y}L${b.x} ${b.y}L${hd(-1).x} ${hd(-1).y}`} />
+        <rect x={box.x - 3} y={box.y - 3} width="6" height="6" rx="1" strokeWidth="1" data-testid="slot-box" />
+      </g>
+    </svg>
+  );
+}
+
 const SLOT_NAME: Record<LabelSlot, string> = { left: "Left", mid: "Middle", right: "Right" };
 
 /** The label shown in the panel for each arrow (the last one clicked). */
@@ -268,6 +308,9 @@ function LabelsSection({ a }: { a: DiagArrow }) {
   let cur = editSlot ?? activeSlot.get(a.id) ?? null;
   if (!cur || (!a.labels[cur] && cur !== editSlot)) cur = have[0] ?? null;
   const l = cur ? a.labels[cur] : undefined;
+  // Which way the arrow runs on the page (to the nearest 45°), for the side icons.
+  const dgm = useStore((s) => s.scene.diagram);
+  const dirOf = dgm ? arrowDirection(dgm, a) : 0;
   const free = (["left", "right", "mid"] as LabelSlot[]).find((s) => !a.labels[s]);
   const moveTo = (slot: LabelSlot) => {
     if (!cur || slot === cur) return;
@@ -306,7 +349,7 @@ function LabelsSection({ a }: { a: DiagArrow }) {
       </div>
       {cur && l && (
         <div className="label-opts" data-testid="label-opts">
-          <Seg<LabelSlot> value={cur} testid="label-side" onPick={moveTo} options={LABEL_SLOTS.map((s) => ({ v: s, label: SLOT_NAME[s], title: s === "mid" ? "On the arrow" : `${SLOT_NAME[s]} of the arrow` }))} />
+          <Seg<LabelSlot> value={cur} testid="label-side" onPick={moveTo} options={LABEL_SLOTS.map((s) => ({ v: s, label: <SlotIcon slot={s} dir={dirOf} />, title: s === "mid" ? "On the arrow" : `${SLOT_NAME[s]} of the arrow` }))} />
           <label className="check-row">
             <input type="checkbox" checked={!!l.along} onChange={(e) => changeLabel(a, cur!, (x) => ({ ...x, along: e.target.checked || undefined }))} data-testid="label-aligned" />
             <span>Aligned</span>
@@ -347,13 +390,15 @@ const LINES: { v: DLine; title: string; k?: string }[] = [
 ];
 
 /** quiver's layout: start tips | line | end tips. */
-function ArrowGrid({ start, end, line }: { start: DTip; end: DTip; line: DLine }) {
+function ArrowGrid({ start, end, line, flip }: { start: DTip; end: DTip; line: DLine; flip: boolean }) {
+  // Clicking the hook again flips it (its dot stays, as the sign that it still does something).
+  const pick = (which: "start" | "end", v: DTip) => (v === "hook" && (which === "start" ? start : end) === "hook" ? setArrowStyle({ hookFlip: !flip || undefined }) : setArrowStyle({ [which]: v }));
   return (
     <div className="arrow-grid" data-testid="arrow-grid">
       <div className="col">
         {TIPS.map((t) => (
-          <button key={t.v} className={start === t.v ? "active" : ""} title={`Start: ${t.title.toLowerCase()}`} onClick={() => setArrowStyle({ start: t.v })} data-testid={"dstart-" + t.v}>
-            <TipIcon kind={t.v} dir={-1} />
+          <button key={t.v} className={(start === t.v ? "active" : "") + (start === t.v && t.v === "hook" ? " again" : "")} title={`Start: ${t.title.toLowerCase()}`} onClick={() => pick("start", t.v)} data-testid={"dstart-" + t.v}>
+            <TipIcon kind={t.v} dir={-1} flip={flip} />
           </button>
         ))}
       </div>
@@ -366,8 +411,8 @@ function ArrowGrid({ start, end, line }: { start: DTip; end: DTip; line: DLine }
       </div>
       <div className="col">
         {TIPS.map((t) => (
-          <button key={t.v} className={end === t.v ? "active" : ""} title={`End: ${t.title.toLowerCase()}`} onClick={() => setArrowStyle({ end: t.v })} data-testid={"dend-" + t.v}>
-            <TipIcon kind={t.v} dir={1} />
+          <button key={t.v} className={(end === t.v ? "active" : "") + (end === t.v && t.v === "hook" ? " again" : "")} title={`End: ${t.title.toLowerCase()}`} onClick={() => pick("end", t.v)} data-testid={"dend-" + t.v}>
+            <TipIcon kind={t.v} dir={1} flip={flip} />
           </button>
         ))}
       </div>
@@ -376,7 +421,7 @@ function ArrowGrid({ start, end, line }: { start: DTip; end: DTip; line: DLine }
 }
 
 /** Just the tip, no line: pointing right (dir 1, an end) or left (a start). */
-export function TipIcon({ kind, dir }: { kind: DTip | "dot"; dir: 1 | -1 }) {
+export function TipIcon({ kind, dir, flip }: { kind: DTip | "dot"; dir: 1 | -1; flip?: boolean }) {
   const g = (d: string) => <path d={d} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />;
   const head = (x: number) => g(`M${x - 4} 3.5Q${x - 1.2} 6.4 ${x} 8Q${x - 1.2} 9.6 ${x - 4} 12.5`);
   let body: React.ReactNode = null;
@@ -384,7 +429,8 @@ export function TipIcon({ kind, dir }: { kind: DTip | "dot"; dir: 1 | -1 }) {
   if (kind === "arrow") body = head(12);
   if (kind === "twohead") body = <>{head(10)}{head(14)}</>;
   if (kind === "bar") body = g("M10 3v10");
-  if (kind === "hook") body = g("M10 3.5C6 3.5 6 9.5 10 9.5");
+  // The hook bulges out past the line end (right for an end), curling up (down when flipped).
+  if (kind === "hook") body = flip ? g("M8 5C12.5 5 12.5 11 8 11") : g("M8 11C12.5 11 12.5 5 8 5");
   if (kind === "dot") body = <circle cx="10" cy="8" r="2.4" fill="currentColor" />;
   return (
     <svg width="20" height="16" viewBox="0 0 20 16">

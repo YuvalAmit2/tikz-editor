@@ -7,7 +7,7 @@
 // ⇧-click adds cells and arrows to the selection.
 import type { Vec } from "../model/types";
 import { store } from "../store";
-import { addArrow, arrowAt, commitDiagram, diagram, editCellAt } from "./actions";
+import { addArrow, arrowAt, commitDiagram, defaultLabelSlot, diagram, editCellAt } from "./actions";
 import { layoutOf } from "./labels";
 import { cellAt, moveCells } from "./model";
 
@@ -58,7 +58,9 @@ export function diagDown(e: DEvent) {
   const a = pickArrow(e.world, h);
   if (a) {
     const sel = s.selection;
-    store.set({ selection: e.shift ? (sel.includes(a.id) ? sel.filter((x) => x !== a.id) : [...sel, a.id]) : [a.id], hoverObj: null });
+    // A click opens its label editor, as making an arrow does (⇧: only selects).
+    if (e.shift) store.set({ selection: sel.includes(a.id) ? sel.filter((x) => x !== a.id) : [...sel, a.id], hoverObj: null });
+    else store.set({ selection: [a.id], hoverObj: null, editingLabel: `lab:${a.id}:${defaultLabelSlot(a)}` });
     return;
   }
   if (h.inner) {

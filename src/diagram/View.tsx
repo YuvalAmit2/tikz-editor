@@ -64,11 +64,13 @@ function CellGrid({ L, z, view }: { L: Layout; z: number; view: { minX: number; 
   const b = L.rcAt({ x: view.maxX, y: view.minY });
   const r0 = a.r - 1, r1 = b.r + 1, c0 = a.c - 2, c1 = b.c + 2;
   if ((r1 - r0) * (c1 - c0) > 6000) return null;
-  const st = { stroke: "#c4c8cf", strokeWidth: 1 / z, strokeDasharray: `${5 / z} ${4 / z}` };
+  // The dash period is a power of two times a fixed length, so zooming never
+  // slides the dashes along the lines: they only change size, in steps.
+  const per = 0.05 * 2 ** Math.round(Math.log2(9 / z / 0.05));
+  const st = { stroke: "#c4c8cf", strokeWidth: 1 / z, strokeDasharray: `${(per * 5) / 9} ${(per * 4) / 9}` };
   if (d.lattice === "square") {
     // The dashes are fixed to the drawing (each line starts on a whole
     // dash period), so they move with it when the view moves.
-    const per = 9 / z;
     const y0 = Math.floor(view.minY / per) * per;
     const x0 = Math.floor(view.minX / per) * per;
     for (let c = c0; c <= c1; c++) {
@@ -215,8 +217,8 @@ function ArrowView({ a, L, d, z }: { a: DiagArrow; L: Layout; d: Diagram; z: num
     <g data-arrow={a.id}>
       {mask}
       <g mask={maskId ? `url(#${maskId})` : undefined}>{line}</g>
-      <Tip kind={st.end} p={b[3]} u={unit(tEnd, 1)} travel={unit(tEnd, 1)} lw={ptToCm(st.width)} z={z} col={col} dbl={dbl} />
-      <Tip kind={st.start} p={b[0]} u={unit(tStart, -1)} travel={unit(tStart, 1)} lw={ptToCm(st.width)} z={z} col={col} dbl={dbl} />
+      <Tip kind={st.end} p={b[3]} u={unit(tEnd, 1)} travel={unit(tEnd, 1)} lw={ptToCm(st.width)} z={z} col={col} dbl={dbl} flip={!!st.hookFlip} />
+      <Tip kind={st.start} p={b[0]} u={unit(tStart, -1)} travel={unit(tStart, 1)} lw={ptToCm(st.width)} z={z} col={col} dbl={dbl} flip={!!st.hookFlip} />
       {g.labels.map((l) => {
         const o = arrowLabel(d, a, l.slot, l.c);
         return (
@@ -288,7 +290,7 @@ function squiggle(b: Bez, lw: number): string {
 }
 
 /** A tip at p; u points out of the arrow there, travel along the arrow. */
-export function Tip({ kind, p, u, travel, lw, z, col, dbl }: { kind: DTip; p: Vec; u: Vec; travel: Vec; lw: number; z: number; col: string; dbl?: boolean }) {
+export function Tip({ kind, p, u, travel, lw, z, col, dbl, flip }: { kind: DTip; p: Vec; u: Vec; travel: Vec; lw: number; z: number; col: string; dbl?: boolean; flip?: boolean }) {
   if (kind === "none") return null;
   const sw = Math.max(lw, 0.75 / z);
   const n = { x: -travel.y, y: travel.x }; // left of the direction of travel
@@ -310,9 +312,11 @@ export function Tip({ kind, p, u, travel, lw, z, col, dbl }: { kind: DTip; p: Ve
     const h = (ptToCm(2.6) + 1.5 * lw) * s;
     return <line x1={p.x - n.x * h} y1={p.y - n.y * h} x2={p.x + n.x * h} y2={p.y + n.y * h} stroke={col} strokeWidth={sw} strokeLinecap="round" />;
   }
-  // A hook: curls round to the left, bulging out past the end.
-  const r = ptToCm(1.9) + lw;
-  const q = { x: p.x + n.x * 2 * r, y: p.y + n.y * 2 * r };
+  // A hook: curls round to the left (to the right when flipped), bulging out
+  // past the end; about as tall as an arrowhead is long.
+  const r = 0.8 * (ptToCm(1.6) + 2.5 * lw);
+  const f = flip ? -1 : 1;
+  const q = { x: p.x + n.x * 2 * r * f, y: p.y + n.y * 2 * r * f };
   const k = 1.33 * r;
   return <path d={`M${p.x},${p.y} C${p.x + u.x * k},${p.y + u.y * k} ${q.x + u.x * k},${q.y + u.y * k} ${q.x},${q.y}`} fill="none" stroke={col} strokeWidth={sw} strokeLinecap="round" />;
 }

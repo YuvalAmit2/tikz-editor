@@ -762,8 +762,14 @@ export function pageRegion(s: AppState): { cx: number; top: number; base: number
     const L = layoutOf(s.scene.diagram);
     const b = L.box();
     const tw = s.settings.textWidthCm;
-    const mid = b ? (b.minX + b.maxX) / 2 : L.x(0);
-    const cx = L.colEdgeNear(mid - tw / 2) + tw / 2;
+    // The guide stays where an empty diagram has it until the content no
+    // longer fits between the lines (so placing the first cell moves nothing).
+    const d = s.scene.diagram;
+    const step = d.lattice === "hex" ? d.colSep / 2 : d.colSep;
+    const k = Math.round(-tw / 2 / step + (d.lattice === "hex" ? 0 : 0.5));
+    const cx0 = (d.lattice === "hex" ? k : k - 0.5) * step + tw / 2;
+    let cx = cx0;
+    if (b && (b.minX < cx0 - tw / 2 - 1e-6 || b.maxX > cx0 + tw / 2 + 1e-6)) cx = L.colEdgeNear((b.minX + b.maxX) / 2 - tw / 2) + tw / 2;
     return { cx, top: b ? b.maxY + 0.2 : L.y(0) + L.ru(0) / 2, base: L.bottomEdge() };
   }
   let b: Box | null = null;

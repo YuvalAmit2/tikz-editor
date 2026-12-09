@@ -74,7 +74,7 @@ test("sliders: a few steps, normal in the middle with a tick, no values; marks o
   await setup(page);
   await newDiagram(page, 25);
   let d = await diag(page);
-  expect(d.colSep).toBeCloseTo(15.9 / 8, 5);
+  expect(d.colSep).toBeCloseTo(15.9 / 9, 5);
   expect(d.rowSep).toBeCloseTo(23.9 / 16, 5);
   for (const id of ["row-sep", "col-sep", "text-size"]) {
     const el = page.getByTestId(id);
@@ -87,10 +87,10 @@ test("sliders: a few steps, normal in the middle with a tick, no values; marks o
   // Smallest and largest steps.
   await page.getByTestId("col-sep").fill("0");
   d = await diag(page);
-  expect(d.colSep).toBeCloseTo(15.9 / 12, 5);
+  expect(d.colSep).toBeCloseTo(15.9 / 13, 5);
   await page.getByTestId("col-sep").fill("8");
   d = await diag(page);
-  expect(d.colSep).toBeCloseTo(15.9 / 4, 5);
+  expect(d.colSep).toBeCloseTo(15.9 / 5, 5);
   await page.getByTestId("col-sep").fill("4");
   // Marks: baseline, ⅓, ½, text height, upward; on row edges.
   await page.evaluate(() => { const s = (window as any).__store; s.set({ settings: { ...s.get().settings, showHeightGuide: true } }); });
@@ -204,7 +204,7 @@ test("labels panel: one chip per label, + adds one; side, Aligned, colour and si
   await page.screenshot({ path: "test-results/round15-labels.png" });
   // The middle label's gap: a mask rect turned to the arrow.
   const rot = await page.locator("mask rect[transform]").getAttribute("transform");
-  expect(rot).toMatch(/rotate\(-3\d/); // the arrow runs down-right at about -37°
+  expect(rot).toMatch(/rotate\(-[34]\d/); // the arrow runs down-right at about -40°
   // Upright middle label, close up.
   await page.getByTestId("label-chip-mid").click();
   await page.keyboard.press("Escape");
