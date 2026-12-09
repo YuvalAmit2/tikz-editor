@@ -18,6 +18,12 @@ export const DIAG_MARKER = "%tikz-editor-diagram ";
 const START0: Record<DTip, string> = { none: "tikzcd cap", arrow: "tikzcd to", twohead: "tikzcd double to", bar: "tikzcd bar", hook: "tikzcd right hook" };
 const END0: Record<DTip, string> = { none: "tikzcd cap", arrow: "tikzcd to", twohead: "tikzcd double to", bar: "tikzcd bar", hook: "tikzcd left hook" };
 
+/** Redefines tikz-cd's "to" heads as the editor's: two straight barbs, 2.2pt + 3.5 line widths long, 2 x (1.6pt + 2.5 line widths) wide. */
+export const EDITOR_TIPS = [
+  "tikzcd to/.tip={Straight Barb[length=2.2pt 3.5,width=3.2pt 5,line cap=round,line join=round]}",
+  "tikzcd double to/.tip={tikzcd to[]tikzcd to}",
+];
+
 /** tikz-cd keys for the two ends (named keys where tikz-cd has them). */
 export function tipKeys(start: DTip, end: DTip, line: DLine, flip = false): string[] {
   const START = flip ? { ...START0, hook: "tikzcd left hook" } : START0;
@@ -98,7 +104,10 @@ export function diagramToTikzcd(d: Diagram, L: Layout, unit = "cm"): string {
     const c = d.cells.find((x) => x.id === id)!;
     return `${c.r - r0 + 1}-${c.c - c0 + 1}`;
   };
-  const env = ["column sep=0pt", "row sep=0pt"];
+  // tikz-cd's own arrowhead (Computer Modern's, curling in at the tips) is smaller
+  // and curvier than what the editor draws; the editor's open chevron is the
+  // look the user prefers, so the diagram says so itself (same size as the editor's head).
+  const env = ["column sep=0pt", "row sep=0pt", ...EDITOR_TIPS];
   if (d.font) env.push(`font=${d.font}`);
   const rows: string[] = [];
   for (let r = r0; r <= r1; r++) {
