@@ -1,5 +1,7 @@
 // UI tests for the seventh round (overnight testing).
 import { expect, test, type Page } from "@playwright/test";
+// A label on the canvas: MathJax's rendering, or the compiled image (fallback).
+const LABEL_IMG = "svg.canvas [data-testid=label-mathjax], svg.canvas image";
 
 async function setup(page: Page) {
   await page.goto("/");
@@ -66,7 +68,7 @@ test("⇧T labels the edge of a shape that was clicked", async ({ page }) => {
   await page.keyboard.press("Shift+T");
   await page.keyboard.type("b");
   await page.keyboard.press("Enter");
-  await expect(page.locator("svg.canvas image")).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.locator(LABEL_IMG)).toHaveCount(1, { timeout: 20_000 });
   await expect.poll(async () => (await objs(page)).find((o: any) => o.type === "label").attach).toBeUndefined();
   const box = await page.evaluate(() => {
     const s = (window as any).__store.get();

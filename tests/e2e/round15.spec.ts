@@ -242,14 +242,15 @@ test("diagram: math shows at once in a cell, centred where the compiled one land
   const cb1 = (await page.getByTestId("canvas").boundingBox())!;
   expect(cb1).toEqual(cb0);
   await page.keyboard.type("\\frac{x}{y}");
-  await expect(page.getByTestId("label-preview")).toHaveCount(1, { timeout: 400 });
-  const pv = (await page.getByTestId("label-preview").boundingBox())!;
+  await expect(page.getByTestId("label-mathjax")).toHaveCount(1, { timeout: 400 });
+  const pv = (await page.getByTestId("label-mathjax").boundingBox())!;
   const want = await cell(page, 0, 1);
   expect(Math.abs(pv.x + pv.width / 2 - want[0])).toBeLessThan(5);
   expect(Math.abs(pv.y + pv.height / 2 - want[1])).toBeLessThan(5); // MathJax box vs ink
   await page.screenshot({ path: "test-results/round15-diag-preview.png" });
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("label-preview")).toHaveCount(0, { timeout: 20000 });
+  // MathJax's rendering is the label (nothing replaces it)
+  await expect(page.getByTestId("label-mathjax")).toHaveCount(1);
   await dragArrow(page, [0, 1], [0, 3]);
   const d = await diag(page);
   expect(d.arrows[0].style.width).toBe(0.6);

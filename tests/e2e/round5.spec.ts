@@ -1,5 +1,7 @@
 // UI tests for the fifth feedback round.
 import { expect, test, type Page } from "@playwright/test";
+// A label on the canvas: MathJax's rendering, or the compiled image (fallback).
+const LABEL_IMG = "svg.canvas [data-testid=label-mathjax], svg.canvas image";
 
 const SHOTS = process.env.SHOTS_DIR;
 
@@ -143,7 +145,7 @@ test("labels: drawing through one moves it; dragging its dot doesn't make it jum
   await page.getByTestId("smart-label").click();
   await page.keyboard.type("P");
   await page.keyboard.press("Enter");
-  await expect(page.locator("svg.canvas image")).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.locator(LABEL_IMG)).toHaveCount(1, { timeout: 20_000 });
   await expect.poll(async () => (await objs(page)).find((o: any) => o.type === "label").attach).toBeUndefined();
   const lab = () => objs(page).then((os: any[]) => os.find((o) => o.type === "label"));
   const before = await lab();

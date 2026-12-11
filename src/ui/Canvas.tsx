@@ -542,23 +542,40 @@ export function LabelView({ o, z }: { o: Extract<Obj, { type: "label" }>; z: num
   // don't slide: the text is being written there.
   const ok = e?.status === "ok";
   const wasOk = useRef(ok);
+  // Nor does a label whose text just changed (MathJax labels are "ok" while
+  // you type, and each keystroke changes their size).
+  const lastText = useRef(o.text);
   useLayoutEffect(() => {
     if (bx === undefined || by === undefined) return;
     const prev = last.current;
     last.current = { x: bx, y: by };
-    const settled = ok && wasOk.current;
+    const settled = ok && wasOk.current && lastText.current === o.text;
     wasOk.current = ok;
+    lastText.current = o.text;
     if (!prev || !settled || pointerHeld || !move.current?.animate) return;
     const dx = prev.x - bx;
     const dy = prev.y - by;
     if (Math.hypot(dx, dy) < 0.02 || Math.hypot(dx, dy) > 20) return;
     move.current.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: "translate(0px,0px)" }], { duration: 160, easing: "ease-in-out" });
-  }, [bx, by, ok]);
+  }, [bx, by, ok, o.text]);
   if (!e || !b) {
     // Empty label: always show where it is, so it can be found (dashed grey).
     if (e && e.status !== "ok" && o.text.trim()) return null;
     const s = 6 / z;
     return <rect data-testid="empty-label" data-id={o.id} x={o.p.x - s} y={o.p.y - s} width={2 * s} height={2 * s} fill="none" stroke="#8a8a8a" strokeWidth={1 / z} strokeDasharray={`${3 / z} ${2 / z}`} pointerEvents="none" />;
+  }
+  if (e.status === "ok" && e.mathjax && e.ink) {
+    // MathJax's rendering, in the label's ink box
+    const k = e.ink;
+    return (
+      <g ref={move}>
+        <g data-id={o.id} data-testid="label-mathjax" transform={`translate(${b.minX},${b.maxY}) scale(1,-1)`} style={{ color: xcolorCss(o.style.stroke ?? "black") }}>
+          {/* the TikZ node's box (inner sep included), like a compiled label's image */}
+          <rect x={0} y={0} width={b.maxX - b.minX} height={b.maxY - b.minY} fill={o.bg ? "white" : "none"} stroke="none" pointerEvents="none" />
+          <svg x={k.minX} y={b.maxY - b.minY - k.maxY} width={k.maxX - k.minX} height={k.maxY - k.minY} viewBox={e.mathjaxViewBox} overflow="visible" fill="currentColor" stroke="currentColor" strokeWidth={0} dangerouslySetInnerHTML={{ __html: e.mathjax.svg }} />
+        </g>
+      </g>
+    );
   }
   if (e.status === "ok") {
     const url = labelImage(e, z);

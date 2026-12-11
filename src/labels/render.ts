@@ -8,7 +8,7 @@ import type { Box } from "../model/geometry";
 import type { Anchor, LabelObj, Vec } from "../model/types";
 import { labelBody, labelNodeOpts } from "./mode";
 import { store } from "../store";
-import { emCm, labelPreview, previewStore, type Preview } from "./mathjax";
+import { emCm, labelPreview, mathjaxLabel, previewStore, type Preview } from "./mathjax";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -25,6 +25,10 @@ interface Entry {
    *  box, which is much larger than the text and often lopsided ($z_2$,
    *  $\cdots$); the editor shows, picks and places labels by their ink. */
   ink?: Box;
+  /** Drawn by MathJax (not compiled): its rendering, and the viewBox of
+   *  the ink box (padded like `ink`). */
+  mathjax?: Preview;
+  mathjaxViewBox?: string;
   /** Rendered images by pixels-per-cm bucket. */
   images: Map<number, string>;
   rendering: Set<number>;
@@ -61,6 +65,10 @@ export const labelStore = {
   },
   version: () => version,
 };
+
+// MathJax's renderings are labels too: when they change (MathJax loaded, the
+// preamble's macros read again), whatever depends on label sizes updates.
+previewStore.subscribe(() => changed());
 
 /** Forget everything (after the preamble changes). */
 export function clearLabelCache() {
@@ -164,10 +172,40 @@ async function measureInk(page: pdfjs.PDFPageProxy, wCm: number, hCm: number): P
   };
 }
 
-/** Look up (and request if needed) the compiled label. */
+/** While MathJax loads (a moment at startup): nothing to show yet. */
+const LOADING: Entry = { status: "pending", images: new Map(), rendering: new Set() };
+const mjEntries = new Map<string, Entry>();
+
+/** The label as the canvas shows it: MathJax's rendering, sized like the
+ *  TikZ node (TikZ's inner sep around TeX's box) with its ink box, so it is
+ *  placed, picked and kept clear of lines like a compiled one. */
+function mathjaxEntry(o: LabelObj, pv: Preview): Entry {
+  const em = emCm(store.get().settings.documentClass, o.font);
+  const key = `${labelKey(o)}\u0000${em}`;
+  const old = mjEntries.get(key);
+  if (old?.mathjax === pv) return old;
+  const sep = 0.3333 * em;
+  const w = pv.w * em + 2 * sep, h = pv.h * em + 2 * sep;
+  const full = pv.viewBox.split(/\s+/).map(Number);
+  const [kx, ky, kw, kh] = pv.ink ?? full;
+  const padU = (INK_PAD / em) * 1000;
+  const vb = [kx - padU, ky - padU, kw + 2 * padU, kh + 2 * padU];
+  const left = sep + ((vb[0] - full[0]) / 1000) * em; // ink's left, from the node's left
+  const top = h - sep - ((vb[1] - full[1]) / 1000) * em; // ink's top, from the node's bottom
+  const ink = { minX: left, maxX: left + (vb[2] / 1000) * em, maxY: top, minY: top - (vb[3] / 1000) * em };
+  const e: Entry = { status: "ok", w, h, ink, mathjax: pv, mathjaxViewBox: vb.join(" "), images: new Map(), rendering: new Set() };
+  mjEntries.set(key, e);
+  return e;
+}
+
+/** Look up the label: MathJax's rendering, or (if MathJax can't typeset it)
+ *  the compiled label, requested if needed. */
 export function getLabel(o: LabelObj): Entry | null {
   const body = labelBody(o.text, o.textMode);
   if (!body) return null;
+  const pv = mathjaxLabel(o);
+  if (pv === undefined) return LOADING;
+  if (pv) return mathjaxEntry(o, pv);
   const key = labelKey(o);
   let e = cache.get(key);
   if (!e) {
@@ -185,6 +223,19 @@ function bucket(pxPerCm: number): number {
 /** An image URL of the label rendered for this zoom (may be a lower-res one
  *  while the sharp one renders). */
 export function labelImage(e: Entry, pxPerCm: number): string | null {
+  if (e.status === "ok" && e.mathjax && e.ink) {
+    // A standalone SVG of the node box with MathJax's rendering in the ink box
+    // (library thumbnails; the canvas draws the SVG itself).
+    let url = e.images.get(0);
+    if (!url) {
+      const k = e.ink;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${e.w} ${e.h}" width="${e.w}cm" height="${e.h}cm">` +
+        `<svg x="${k.minX}" y="${e.h! - k.maxY}" width="${k.maxX - k.minX}" height="${k.maxY - k.minY}" viewBox="${e.mathjaxViewBox}" overflow="visible" fill="black" stroke="black" stroke-width="0">${e.mathjax.svg.replace(/currentColor/g, "black")}</svg></svg>`;
+      url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      e.images.set(0, url);
+    }
+    return url;
+  }
   if (e.status !== "ok" || !e.page) return null;
   const dpr = window.devicePixelRatio || 1;
   const b = bucket(pxPerCm * dpr);
@@ -276,8 +327,11 @@ export function labelNodeBox(o: LabelObj): Box | null {
     return { minX: o.p.x - s, minY: o.p.y - s, maxX: o.p.x + s, maxY: o.p.y + s };
   }
   const { fx, fy } = anchorFrac(o.anchor);
-  const minX = o.p.x - fx * e.w!;
-  const minY = o.p.y - fy * e.h!;
+  // Placed by its ink (a diagram cell being typed in, a label just made with
+  // the Text tool): the ink is centred there.
+  const p = o.inkAt && e.ink ? nodePointForInk(o, o.inkAt, o.anchor) : o.p;
+  const minX = p.x - fx * e.w!;
+  const minY = p.y - fy * e.h!;
   return { minX, minY, maxX: minX + e.w!, maxY: minY + e.h! };
 }
 

@@ -17,8 +17,8 @@ describe("snippet file", () => {
     expect(s[0].body).toBe("\\frac{${1:$TM_SELECTED_TEXT}}{$2}$0");
     expect(s[1].body).toBe("x // not a comment");
   });
-  const real = path.join(os.homedir(), "latex/yalatex/vscode/latex.json");
-  it.skipIf(!existsSync(real))("reads yalatex's latex.json", () => {
+  const real = path.join(os.homedir(), "latex/yalatex/editor/snippets.json");
+  it.skipIf(!existsSync(real))("reads yalatex's snippets.json", () => {
     const s = snippetsFromJson(parseJsonc(readFileSync(real, "utf8")));
     const prefixes = s.map((x) => x.prefix);
     expect(prefixes).toContain("FRAC");

@@ -1,8 +1,11 @@
-// Instant previews of labels while they compile: MathJax (TeX → SVG) with
+// Labels on the canvas: MathJax 4 (TeX → SVG) in its Latin Modern font, with
 // the macros of the user's preamble (and the packages and files it loads
-// from their own folders), as in yalatex-editor's math preview. The
-// pdflatex-compiled label replaces it as soon as it's ready.
-import bundleUrl from "mathjax/es5/tex-svg-full.js?url";
+// from their own folders), as in yalatex-editor's math preview. This is the
+// label the canvas shows; the PDF (the document's own font) may look a little
+// different. A label MathJax can't typeset is compiled with pdflatex instead
+// (labels/render.ts).
+// MathJax and the font are files in dist/ (see vite.config.ts), not a CDN.
+const root = (dir: string) => new URL(`./${dir}`, document.baseURI).href;
 import { call } from "../api/client";
 import { hasMathDelimiters } from "./mode";
 import type { LabelObj } from "../model/types";
@@ -28,21 +31,37 @@ function load(): Promise<any> {
   if (ready) return ready;
   ready = new Promise((resolve, reject) => {
     (window as any).MathJax = {
-      loader: { load: ["[tex]/mathtools"] },
-      tex: { packages: { "[+]": ["mathtools"] }, macros: { bm: ["\\boldsymbol{#1}", 1] } },
+      loader: {
+        paths: { mathjax: root("mathjax"), "mathjax-modern": root("mathjax-modern") },
+        load: ["[tex]/mathtools", "[tex]/boldsymbol", "[tex]/textmacros", "[tex]/extpfeil", "[tex]/centernot", "[tex]/cancel", "[tex]/color"],
+      },
+      tex: {
+        // Without noundefined, an unknown macro is an error (so the label is
+        // compiled with the preamble instead of showing the macro in red).
+        packages: { "[+]": ["mathtools", "boldsymbol", "textmacros", "extpfeil", "centernot", "cancel", "color"], "[-]": ["noundefined"] },
+        macros: { bm: ["\\boldsymbol{#1}", 1] },
+      },
+      // One <svg> per label: no breaking of in-line formulas into pieces.
+      output: { font: "mathjax-modern", linebreaks: { inline: false } },
       svg: { fontCache: "none" },
-      options: { enableAssistiveMml: false, enableMenu: false },
+      options: {
+        enableMenu: false, enableAssistiveMml: false, enableEnrichment: false, enableSpeech: false,
+        enableBraille: false, enableExplorer: false, enableComplexity: false,
+      },
       startup: {
         typeset: false,
-        ready() {
+        async ready() {
           const M = (window as any).MathJax;
           M.startup.defaultReady();
+          // Load every glyph range of the font now, so tex2svg never has to
+          // wait for one (it's synchronous and would fail instead).
+          try { await M.startup.document.outputJax.font.loadDynamicFiles(); } catch { /* render what we can */ }
           resolve(M);
         },
       },
     };
     const s = document.createElement("script");
-    s.src = bundleUrl;
+    s.src = `${root("mathjax")}/tex-svg-nofont.js`;
     s.onerror = () => reject(new Error("MathJax failed to load"));
     document.head.appendChild(s);
   });
@@ -154,6 +173,17 @@ export function labelPreview(o: LabelObj): Preview | null {
     void load();
     return lastGood.get(o.id) ?? null;
   }
+  const p = mathjaxLabel(o);
+  return p ?? lastGood.get(o.id) ?? null;
+}
+
+/** MathJax's rendering of exactly this label: undefined while MathJax loads,
+ *  null if it can't typeset the TeX. */
+export function mathjaxLabel(o: LabelObj): Preview | null | undefined {
+  if (!MJ) {
+    void load();
+    return undefined;
+  }
   const tex = previewTeX(o.text, o.textMode);
   if (!tex) return null;
   let p = cache.get(tex);
@@ -182,7 +212,7 @@ export function labelPreview(o: LabelObj): Preview | null {
     cache.set(tex, p);
   }
   if (p) lastGood.set(o.id, p);
-  return p ?? lastGood.get(o.id) ?? null;
+  return p;
 }
 
 /** Where the ink of a MathJax <svg> is (its viewBox units), measured in

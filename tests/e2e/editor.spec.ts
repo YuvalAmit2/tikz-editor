@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import os from "node:os";
 import path from "node:path";
 import { readFileSync, rmSync } from "node:fs";
+// A label on the canvas: MathJax's rendering, or the compiled image (fallback).
+const LABEL_IMG = "svg.canvas [data-testid=label-mathjax], svg.canvas image";
 
 // A self-contained preamble so the tests don't depend on the user's setup.
 const PREAMBLE = "\\usepackage{amssymb}\\newcommand{\\Z}{\\mathbb{Z}}\\newcommand{\\cO}{\\mathcal{O}}";
@@ -111,7 +113,7 @@ test("labels: math by default, text with $, errors shown", async ({ page }) => {
   await expect(page.getByTestId("mode-text")).toHaveClass(/active/);
   await page.keyboard.press("Enter");
   // Both labels compile and get an image on the canvas
-  await expect(page.locator("svg.canvas image")).toHaveCount(2, { timeout: 20_000 });
+  await expect(page.locator(LABEL_IMG)).toHaveCount(2, { timeout: 20_000 });
 
   // A broken label shows the LaTeX error
   await page.keyboard.press("t");

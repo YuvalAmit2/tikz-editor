@@ -1,5 +1,7 @@
 // UI tests for the sixth feedback round.
 import { expect, test, type Page } from "@playwright/test";
+// A label on the canvas: MathJax's rendering, or the compiled image (fallback).
+const LABEL_IMG = "svg.canvas [data-testid=label-mathjax], svg.canvas image";
 
 async function setup(page: Page) {
   await page.goto("/");
@@ -104,11 +106,11 @@ test("labels: the box fits the text, and a smart label sits close to its line", 
   await page.getByTestId("smart-label").click();
   await page.keyboard.type("z_2");
   await page.keyboard.press("Enter");
-  await expect(page.locator("svg.canvas image")).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.locator(LABEL_IMG)).toHaveCount(1, { timeout: 20_000 });
   await expect.poll(async () => (await objs(page)).find((o: any) => o.type === "label").attach).toBeUndefined();
   const lab = (await objs(page)).find((o: any) => o.type === "label");
   await page.evaluate((id) => (window as any).__store.set({ selection: [id] }), lab.id);
-  const img = (await page.locator("svg.canvas image").boundingBox())!;
+  const img = (await page.locator(LABEL_IMG).boundingBox())!;
   const outline = (await page.locator("svg.canvas rect[stroke-width]").last().boundingBox())!;
   // TikZ's node (the image) has inner sep all round; the outline hugs the ink.
   expect(outline.width).toBeLessThan(img.width * 0.85);

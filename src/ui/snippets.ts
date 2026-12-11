@@ -1,4 +1,4 @@
-// VS Code snippets (yalatex's vscode/latex.json) in the label editor.
+// Snippets (yalatex's editor/snippets.json, VS Code's snippet format) in the label editor.
 //
 // The file is read again each time a label edit starts, so new snippets show
 // up without restarting. Snippets for environments (\begin{...}) are left

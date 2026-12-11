@@ -1,5 +1,7 @@
 // UI tests for the second feedback round.
 import { expect, test, type Page } from "@playwright/test";
+// A label on the canvas: MathJax's rendering, or the compiled image (fallback).
+const LABEL_IMG = "svg.canvas [data-testid=label-mathjax], svg.canvas image";
 
 const PREAMBLE = "\\usepackage{amssymb}";
 
@@ -38,7 +40,7 @@ test("labels: click selects and arrows move it; double-click edits; arrows then 
   await page.mouse.click(...(await at(page, 0, 0)));
   await page.keyboard.type("x");
   await page.keyboard.press("Enter");
-  await expect(page.locator("svg.canvas image")).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.locator(LABEL_IMG)).toHaveCount(1, { timeout: 20_000 });
   await page.keyboard.press("Escape");
   // One click: selected, not editing
   await page.mouse.click(...(await at(page, 0, 0)));
@@ -170,7 +172,7 @@ test("smart label: Label button adds a label beside the object and opens it", as
   expect(s.editingLabel).toBeTruthy();
   await page.keyboard.type("\\ell");
   await page.keyboard.press("Enter");
-  await expect(page.locator("svg.canvas image")).toHaveCount(1, { timeout: 20_000 });
+  await expect(page.locator(LABEL_IMG)).toHaveCount(1, { timeout: 20_000 });
   // Placed again with its real size, and the hint to do so is gone.
   await expect.poll(async () => (await objs(page)).find((o: any) => o.type === "label").attach).toBeUndefined();
   const lab = (await objs(page)).find((o: any) => o.type === "label");

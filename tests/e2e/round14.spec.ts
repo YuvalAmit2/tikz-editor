@@ -225,7 +225,7 @@ test("the text editor floats over the canvas: opening it doesn't move or shrink 
   expect((await page.getByTestId("canvas").boundingBox())!).toEqual(db);
 });
 
-test("math shows at once while typing (MathJax), then the compiled label takes its place", async ({ page }) => {
+test("math shows at once while typing (MathJax), and MathJax's rendering is the label (2026-12-11)", async ({ page }) => {
   await setup(page);
   // A macro from the preamble: MathJax knows it too.
   await page.evaluate(async () => {
@@ -243,8 +243,8 @@ test("math shows at once while typing (MathJax), then the compiled label takes i
   await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
   await page.keyboard.type("\\frac{a}{b}+\\R");
   // Right away (well before pdflatex could answer): a MathJax rendering, not the raw text.
-  await expect(page.getByTestId("label-preview")).toHaveCount(1, { timeout: 300 });
-  const pv = (await page.getByTestId("label-preview").boundingBox())!;
+  await expect(page.getByTestId("label-mathjax")).toHaveCount(1, { timeout: 300 });
+  const pv = (await page.getByTestId("label-mathjax").boundingBox())!;
   await page.screenshot({ path: "test-results/round14-instant-preview.png", clip: { x: pv.x - 60, y: pv.y - 40, width: pv.width + 120, height: pv.height + 80 } });
   // The label's own box (its ink, as outlined; not the group with the
   // selection handles), while it's a preview and once compiled.
@@ -253,8 +253,10 @@ test("math shows at once while typing (MathJax), then the compiled label takes i
     return (window as any).__labelBox(s.scene.objects.find((o: any) => o.id === s.selection[0]));
   });
   const before = await inkBox();
-  // Then the compiled one, in the same place and the same size (round 16: within 8%).
-  await expect(page.getByTestId("label-preview")).toHaveCount(0, { timeout: 20000 });
+  // Since 2026-12-11 nothing replaces it (labels are compiled only when
+  // MathJax can't typeset them): later it's the same label, same place and size.
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId("label-mathjax")).toHaveCount(1);
   const after = await inkBox();
   const w0 = before.maxX - before.minX, w1 = after.maxX - after.minX;
   const h0 = before.maxY - before.minY, h1 = after.maxY - after.minY;
@@ -262,7 +264,7 @@ test("math shows at once while typing (MathJax), then the compiled label takes i
   expect(Math.abs(h0 - h1) / h1).toBeLessThan(0.08);
   expect(Math.abs((before.minX + before.maxX) / 2 - (after.minX + after.maxX) / 2)).toBeLessThan(0.04);
   expect(Math.abs((before.minY + before.maxY) / 2 - (after.minY + after.maxY) / 2)).toBeLessThan(0.04);
-  await page.screenshot({ path: "test-results/round14-compiled.png", clip: { x: pv.x - 60, y: pv.y - 40, width: pv.width + 120, height: pv.height + 80 } });
+  await page.screenshot({ path: "test-results/round14-later.png", clip: { x: pv.x - 60, y: pv.y - 40, width: pv.width + 120, height: pv.height + 80 } });
   await page.evaluate(async () => {
     const s = (window as any).__store;
     const settings = { ...s.get().settings, preamble: "\\usepackage{amssymb}" };

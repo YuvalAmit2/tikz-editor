@@ -37,7 +37,7 @@ export interface Settings {
   showHeightGuide: boolean;
   /** In the text panel: Enter commits the label (Shift+Enter = new line). */
   enterCommitsLabel: boolean;
-  /** Path to the VS Code snippet file (latex.json). Empty: yalatex's. */
+  /** Path to the snippet file (VS Code snippet format). Empty: yalatex's. */
   snippetFile: string;
   /** Sketch tool: how far (screen px) the clean curve may stray from the stroke. */
   sketchSmoothing: number;
@@ -105,4 +105,4 @@ export function withDefaults(s: Partial<Settings> | undefined): Settings {
 }
 
 /** Used when snippetFile is empty. */
-export const DEFAULT_SNIPPET_FILE = "~/latex/yalatex/vscode/latex.json";
+export const DEFAULT_SNIPPET_FILE = "~/latex/yalatex/editor/snippets.json";
