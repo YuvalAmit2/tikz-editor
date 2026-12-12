@@ -61,6 +61,8 @@ const HIDDEN = process.env.TIKZ_EDITOR_HIDDEN === "1";
 
 async function createWindow() {
   if (HIDDEN) app.dock?.hide();
+  // Unpackaged runs (bin/tikz-editor) would show Electron's icon in the Dock.
+  else if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, "..", "build-app", "icon.png"));
   win = new BrowserWindow({
     width: 1280,
     height: 860,

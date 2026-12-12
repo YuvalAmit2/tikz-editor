@@ -16,6 +16,7 @@ extraResources:
     to: tikzfig.sty
 mac:
   target: [dmg]
+  icon: build-app/icon.png
   category: public.app-category.graphics-design
   identity: "-"
   hardenedRuntime: true
