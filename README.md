@@ -152,3 +152,7 @@ npm run test:e2e             # UI tests (browser)
 npm run test:app             # desktop app tests (Electron)
 npm run typecheck
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
