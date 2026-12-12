@@ -1,8 +1,8 @@
 # TikZ Editor
 
-A fast figure editor for LaTeX that writes TikZ, made for live-TeXing lecture notes. Labels are compiled with your own preamble, so macros and fonts match your document.
+A fast figure editor for LaTeX that writes TikZ, made for live-TeXing lecture notes. Labels show at once (MathJax, with the macros from your preamble); a label MathJax can't typeset is compiled with your own preamble instead.
 
-Shapes, smooth curves, a sketch tool that cleans up rough strokes, snapping, styles and presets, labels with your preamble and VS Code snippets, a figure library, and a VS Code command to draw a figure for the current line. It also draws commutative diagrams (`.diag` files, written as tikz-cd). See [docs/design.md](docs/design.md) for the design.
+Shapes, smooth curves, a sketch tool that cleans up rough strokes, snapping, styles and presets, labels with your preamble's macros and snippets (VS Code format), and a figure library. It works on its own and inside the [yalatex editor](https://github.com/YuvalAmit2/yalatex), which opens `\tikzfig` figures in a tab. It also draws commutative diagrams (`.diag` files, written as tikz-cd). See [docs/design.md](docs/design.md) for the design.
 
 ## Acknowledgements
 
@@ -16,14 +16,22 @@ This editor stands on other people's work and ideas. Huge thanks to:
 
 ## Requirements
 
-- macOS or Linux, [Node.js](https://nodejs.org) 20+
-- A TeX distribution with `pdflatex` and the `mylatexformat` package (both are in full MacTeX / TeX Live)
+- macOS (the app); building it needs [Node.js](https://nodejs.org) 20+
+- For labels MathJax can't typeset: a TeX distribution with `pdflatex` and the `mylatexformat` package (both are in full [MacTeX](https://tug.org/mactex/) / TeX Live)
 
 ## Run it
 
 ```bash
 npm install
 npm run app        # the desktop app (Electron), with live reload
+npm run dist       # release/TikZ Editor.app and a .dmg
+```
+
+`npm run dist` signs ad hoc, so macOS warns on other Macs (right-click → Open the first time). To sign and notarize with an Apple Developer ID:
+
+```bash
+APPLE_ID=you@example.com APPLE_APP_SPECIFIC_PASSWORD=… APPLE_TEAM_ID=… \
+  npm run dist -- -c.mac.identity="Developer ID Application: Your Name (TEAMID)" -c.mac.notarize=true
 ```
 
 or, in a browser:
@@ -34,9 +42,9 @@ npm run dev        # then open http://localhost:5173
 
 Open a figure directly: `bin/tikz-editor path/to/graphics/name.tikz` (it builds the app first if needed; a path that doesn't exist yet starts a new figure that saves there; if the app is already running, the figure opens in its window).
 
-### From VS Code
+### Your preamble and snippets
 
-With the yalatex extension, type a figure name on its own line in a `.tex` file and press **Ctrl+⌘F**: the line becomes `\tikzfig{name}` and the editor opens `graphics/name.tikz`. **⌘Enter** saves and takes you back.
+Settings (⌘,) has the document class and preamble used for labels (default: `article` with `amsmath` and `amssymb`), or a `.tex` file whose preamble to use, and a snippet file. With [yalatex](https://github.com/YuvalAmit2/yalatex), use `\usepackage[notes]{yalatex}` and `~/path/to/yalatex/editor/snippets.json`.
 
 ## Diagrams
 
@@ -50,7 +58,7 @@ With the yalatex extension, type a figure name on its own line in a `.tex` file 
 
 ## Using figures in LaTeX
 
-Run `npm run install-sty` once (it links `tex/tikzfig.sty` into your personal TeX folder; yalatex then loads it automatically), or copy the file next to your document, then:
+Run `npm run install-sty` once (it links `tex/tikzfig.sty` into your personal TeX folder; yalatex then loads it automatically), or copy the file next to your document (the app has a copy too: `TikZ Editor.app/Contents/Resources/tikzfig.sty`), then:
 
 ```latex
 \usepackage{tikzfig}
@@ -87,7 +95,7 @@ On a line of its own a figure is centred. Sizes scale the drawing only; labels k
 | Right-click | Menu: front/back, forward/backward, Show height (two crossing lines), label, copy, duplicate, flip, library, delete |
 | ⇧H ⇧V ⇧R | Flip horizontally / vertically, rotate 90° |
 | Arrow keys | Nudge by about 15 screen px in grid steps (finer when zoomed in; Shift: four, Alt: a fifth) |
-| ⌘⇧B | Save a bug report (state, recent events, screenshot) to `~/latex/feedback/bug-reports/tikz-<time>/` |
+| ⌘⇧B | Save a bug report (state, recent events, screenshot) to `tikz-<time>/` in the bug report folder (Settings; default: the app's data folder) |
 | ⌘Z ⇧⌘Z ⌘C ⌘V ⌘D ⌘A | Undo, redo, copy, paste (at the mouse, in whole grid steps), duplicate, select all. ⌘D on a copy you just moved repeats the move (⌘D, drag, ⌘D ⌘D … for evenly spaced copies), and counts subscripts up (a_1, a_2, …) |
 | ⌘] ⌘[ | Bring to front, send to back |
 | ⌘G, ⇧⌘G | Group, ungroup (grouped objects are selected and moved together) |
@@ -101,9 +109,9 @@ On a line of its own a figure is centred. Sizes scale the drawing only; labels k
 | Pinch, ⌘-scroll, ⌘= ⌘- | Zoom |
 | ⌘0 / ⇧1 | True size / fit figure (a "Back to the drawing" button shows when it's out of sight) |
 
-Tool keys can be changed with `"toolKeys": { "curve": "K" }` in `settings.json` (in `~/Library/Application Support/tikz-editor/`).
+Tool keys can be changed with `"toolKeys": { "curve": "K" }` in `settings.json` (in `~/Library/Application Support/TikZ Editor/`).
 
-In the text panel: labels are **math by default** (`\cO_K`), but a label containing `$…$` is text (`Consider $\cO_K$`). ⌘T forces text mode. Enter finishes, Shift+Enter starts a new line. Your VS Code snippets (yalatex's `vscode/latex.json`) work as in VS Code: type the all-caps prefix, then Enter or Tab (a second Enter finishes the label).
+In the text panel: labels are **math by default** (`\cO_K`), but a label containing `$…$` is text (`Consider $\cO_K$`). ⌘T forces text mode. Enter finishes, Shift+Enter starts a new line. Snippets from your snippet file (Settings) work as in VS Code: type the all-caps prefix, then Enter or Tab (a second Enter finishes the label).
 
 **Trim (X):** click a piece of a shape to cut it away up to where it crosses other lines, or drag across several pieces. The sides of rectangles, polygons and polylines go one at a time. To cut an ellipse in half, draw a line across it, trim one half, delete the line.
 
@@ -150,6 +158,7 @@ npm test                     # unit tests (needs pdflatex)
 npx playwright install chromium   # or set CHROME_PATH to your Chrome
 npm run test:e2e             # UI tests (browser)
 npm run test:app             # desktop app tests (Electron)
+npm run test:packaged        # the same, on the app npm run dist made
 npm run typecheck
 ```
 

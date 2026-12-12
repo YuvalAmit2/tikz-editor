@@ -37,7 +37,8 @@ export interface Settings {
   showHeightGuide: boolean;
   /** In the text panel: Enter commits the label (Shift+Enter = new line). */
   enterCommitsLabel: boolean;
-  /** Path to the snippet file (VS Code snippet format). Empty: yalatex's. */
+  /** Path to the snippet file (VS Code snippet format, e.g. yalatex's
+   *  editor/snippets.json). Empty: no snippets. */
   snippetFile: string;
   /** Sketch tool: how far (screen px) the clean curve may stray from the stroke. */
   sketchSmoothing: number;
@@ -46,6 +47,8 @@ export interface Settings {
   recognizeShapes: boolean;
   /** Folder of the figure library. Empty: "library" in the app's data folder. */
   libraryDir: string;
+  /** Where ⌘⇧B saves bug reports. Empty: "bug-reports" in the app's data folder. */
+  reportDir: string;
   presets: StylePreset[];
   /** Show keyboard shortcuts on buttons (master switch), in the toolbar, in the style panel. */
   showKeys: boolean;
@@ -81,7 +84,7 @@ export const DEFAULT_SETTINGS: Settings = {
   snapKinds: DEFAULT_SNAP_KINDS,
   snapRadiusPx: 10,
   documentClass: "\\documentclass[11pt]{article}",
-  preamble: "\\usepackage[notes]{yalatex}",
+  preamble: "\\usepackage{amsmath,amssymb}",
   preambleFile: "",
   textWidthCm: 15.9,
   showTextWidthGuide: false,
@@ -92,6 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sketchSmoothing: 4,
   recognizeShapes: true,
   libraryDir: "",
+  reportDir: "",
   presets: [],
   toolKeys: {},
   showKeys: true,
@@ -104,5 +108,5 @@ export function withDefaults(s: Partial<Settings> | undefined): Settings {
   return { ...DEFAULT_SETTINGS, ...(s ?? {}), snapKinds: { ...DEFAULT_SNAP_KINDS, ...(s?.snapKinds ?? {}) } };
 }
 
-/** Used when snippetFile is empty. */
-export const DEFAULT_SNIPPET_FILE = "~/latex/yalatex/editor/snippets.json";
+/** Used when snippetFile is empty: none. */
+export const DEFAULT_SNIPPET_FILE = "";

@@ -225,7 +225,8 @@ export function createApi(platform: Platform & { legacyDirs?: string[] }) {
     },
     /** ⌘⇧B: a folder of files (state, recent events, ...) and a screenshot, for debugging. */
     async saveReport(p: { name: string; files: Record<string, string> }) {
-      const base = expandHome(process.env.TIKZ_EDITOR_REPORTS || "~/latex/feedback/bug-reports");
+      const s = await getSettings();
+      const base = expandHome(process.env.TIKZ_EDITOR_REPORTS || s.reportDir || path.join(platform.dataDir, "bug-reports"));
       const dir = path.join(base, p.name.replace(/[^\w.-]/g, "-"));
       await fs.mkdir(dir, { recursive: true });
       for (const [f, text] of Object.entries(p.files)) await fs.writeFile(path.join(dir, path.basename(f)), text);

@@ -218,6 +218,12 @@ export function App() {
       store.set({ settings: withDefaults(await call<Settings>("getSettings")) });
       // Ready before the first label (read again whenever a label edit starts).
       void loadSnippets(store.get().settings.snippetFile || DEFAULT_SNIPPET_FILE);
+      // And again as soon as the snippet file changes (Settings), not at the next label.
+      let file = store.get().settings.snippetFile;
+      store.subscribe(() => {
+        const f = store.get().settings.snippetFile;
+        if (f !== file) { file = f; void loadSnippets(f || DEFAULT_SNIPPET_FILE); }
+      });
       const f = await call<string | null>("startupFile");
       if (f) await openPath(f);
       (window as any).__ready = true; // for the UI tests: settings are loaded

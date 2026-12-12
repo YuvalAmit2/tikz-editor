@@ -1,0 +1,30 @@
+# npm run dist: "TikZ Editor.app" and a .dmg in release/. Unsigned (ad-hoc) by
+# default; to sign and notarize, see README ("Building the app").
+appId: com.tikz.editor
+productName: TikZ Editor
+directories:
+  output: release
+  buildResources: build-app
+files:
+  - package.json
+  - dist/**
+  - dist-electron/**
+  - "!dist-electron/*.map"
+  - "!**/node_modules/**"
+extraResources:
+  - from: tex/tikzfig.sty
+    to: tikzfig.sty
+mac:
+  target: [dmg]
+  category: public.app-category.graphics-design
+  identity: "-"
+  hardenedRuntime: true
+  entitlements: build-app/entitlements.mac.plist
+  entitlementsInherit: build-app/entitlements.mac.plist
+  notarize: false
+  fileAssociations:
+    - ext: [tikz, diag]
+      name: TikZ figure
+      role: Editor
+dmg:
+  title: TikZ Editor

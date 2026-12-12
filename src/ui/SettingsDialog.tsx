@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { saveSettings } from "../actions";
-import { DEFAULT_SNIPPET_FILE, type Settings } from "../model/settings";
+import { type Settings } from "../model/settings";
 import { store, useStore } from "../store";
 
 export function SettingsDialog() {
@@ -86,13 +86,17 @@ function Dialog({ initial }: { initial: Settings }) {
 
         <label className="row col">
           <span>Snippet file</span>
-          <input type="text" placeholder={DEFAULT_SNIPPET_FILE} value={s.snippetFile} onChange={(e) => set("snippetFile", e.target.value)} spellCheck={false} />
+          <input type="text" placeholder="None (VS Code format, e.g. ~/latex/yalatex/editor/snippets.json)" value={s.snippetFile} onChange={(e) => set("snippetFile", e.target.value)} spellCheck={false} />
         </label>
 
         <h4>Library</h4>
         <label className="row col">
           <span>Library folder</span>
           <input type="text" placeholder="In the app's data folder" value={s.libraryDir} onChange={(e) => set("libraryDir", e.target.value)} spellCheck={false} />
+        </label>
+        <label className="row col">
+          <span>Bug report folder <span className="muted small">(⌘⇧B)</span></span>
+          <input type="text" placeholder="In the app's data folder" value={s.reportDir} onChange={(e) => set("reportDir", e.target.value)} spellCheck={false} />
         </label>
 
         <h4>Page</h4>

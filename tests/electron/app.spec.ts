@@ -19,7 +19,10 @@ let work: string;
 test.beforeAll(async () => {
   home = mkdtempSync(path.join(os.tmpdir(), "tikz-app-home-"));
   work = mkdtempSync(path.join(os.tmpdir(), "tikz-app-work-"));
-  app = await electron.launch({ args: [root, path.join(work, "graphics/first.tikz")], env: { ...process.env, PATH: DOCK_PATH, TIKZ_EDITOR_HOME: home, TIKZ_EDITOR_HIDDEN: process.env.TIKZ_EDITOR_SHOW ? "" : "1", TIKZ_EDITOR_REPORTS: path.join(home, "reports") } as Record<string, string> });
+  // TIKZ_APP="release/mac-arm64/TikZ Editor.app/Contents/MacOS/TikZ Editor": test the packaged app.
+  const fig = path.join(work, "graphics/first.tikz");
+  const how = process.env.TIKZ_APP ? { executablePath: path.resolve(process.env.TIKZ_APP), args: [fig] } : { args: [root, fig] };
+  app = await electron.launch({ ...how, env: { ...process.env, PATH: DOCK_PATH, TIKZ_EDITOR_HOME: home, TIKZ_EDITOR_HIDDEN: process.env.TIKZ_EDITOR_SHOW ? "" : "1", TIKZ_EDITOR_REPORTS: path.join(home, "reports") } as Record<string, string> });
   page = await app.firstWindow();
   await page.waitForFunction(() => (window as any).__store?.get().filePath);
   await page.evaluate(() => (window as any).__store.set({ view: { cx: 0, cy: 0, zoom: 40 } }));
@@ -46,13 +49,23 @@ test("opens the figure given on the command line, draws, saves with ⌘S", async
   expect(readFileSync(path.join(work, "graphics/first.tikz"), "utf8")).toContain(".. controls");
 });
 
-test("labels compile in the app", async () => {
-  await page.evaluate(() =>
-    fetch === fetch && (window as any).__store.set({ settings: { ...(window as any).__store.get().settings, preamble: "\\usepackage{amssymb}", preambleFile: "" } }),
-  );
+test("labels: MathJax, and pdflatex for what MathJax can't typeset", async () => {
+  // Saved too: the backend compiles with the saved preamble.
+  await page.evaluate(async () => {
+    const st = (window as any).__store;
+    const settings = { ...st.get().settings, preamble: "\\usepackage{amssymb,stmaryrd}", preambleFile: "" };
+    await (window as any).tikzApi.call("saveSettings", { settings });
+    st.set({ settings });
+  });
   await page.keyboard.press("t");
   await page.mouse.click(...(await at(0, -2)));
   await page.keyboard.type("\\mathbb{Z}_p");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("svg.canvas [data-testid=label-mathjax]")).toHaveCount(1, { timeout: 30_000 });
+  // stmaryrd's \fatsemi isn't in MathJax: compiled (TeX found from an app's bare PATH).
+  await page.keyboard.press("t");
+  await page.mouse.click(...(await at(3, -2)));
+  await page.keyboard.type("f \\fatsemi g");
   await page.keyboard.press("Enter");
   await expect(page.locator("svg.canvas image")).toHaveCount(1, { timeout: 30_000 });
 });

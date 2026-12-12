@@ -1,5 +1,5 @@
-// ⌘⇧B: save a bug report without stopping to write one: a folder in
-// ~/latex/feedback/bug-reports/tikz-<time>/ with the editor's state, the
+// ⌘⇧B: save a bug report without stopping to write one: a folder
+// tikz-<time>/ in the bug report folder (Settings) with the editor's state, the
 // figure, its TikZ, the recent events and (in the app) a screenshot.
 import { call } from "./api/client";
 import { sceneToTikz } from "./tikz/export";
