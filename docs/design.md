@@ -2,7 +2,7 @@
 
 Local LaTeX TikZ figure editor, built for speed while live-TeXing lecture notes. Works with the yalatex template (https://github.com/YuvalAmit2/yalatex). Repo: https://github.com/YuvalAmit2/tikz-editor
 
-Status (2026-11-15): all planned features are built: shapes, curves with auto-smooth anchors, the sketch tool with shape recognition, snippets, the figure library, the ⌘K palette, style presets, and the VS Code Ctrl+⌘F command (yalatex). A second round (2026-11-15) added trim, smart labels, symmetric editing and magnetic grid lines. See docs/overnight-log.md for the decisions made while building them.
+Status (2026-11-15): all planned features are built: shapes, curves with auto-smooth anchors, the sketch tool with shape recognition, snippets, the figure library, the ⌘K palette, style presets, and the VS Code Ctrl+⌘F command (yalatex). A second round (2026-11-15) added trim, smart labels, symmetric editing and magnetic grid lines.
 
 ## Architecture
 
@@ -60,7 +60,7 @@ Status (2026-11-15): all planned features are built: shapes, curves with auto-sm
   - ⌘Z/⇧⌘Z undo/redo, ⌘C/⌘V/⌘D copy/paste/duplicate, ⌘A select all.
   - ⌘S save, ⌘O open, ⌘N new, ⌘, settings.
   - Space-drag or middle-drag to pan; two-finger scroll pans; pinch/⌘-scroll zooms; ⌘0 true size; ⇧1 fit.
-- **Built (see overnight-log.md):**
+- **Built:**
   - **Curve tool, "auto-smooth anchors":** click the points the curve passes through, and handles are computed automatically (Hobby-style). Dragging a handle makes that anchor manual.
   - **Sketch tool:** resample and smooth the stroke → detect corners → fit the fewest cubic pieces (Schneider's algorithm) → an editable curve. Extras: shape recognition, redrawing a section, a smoothing slider.
   - ⌘K command palette; editable key bindings.

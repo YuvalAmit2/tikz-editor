@@ -57,7 +57,7 @@ test("curly bug: taking the wave off a selected line doesn't leave new objects w
 
 test("curly bug: the real curly-bug.tikz scene and settings don't make new lines wavy", async ({ page }) => {
   await setup(page);
-  const file = "/Users/yuvalamit/latex/feedback/.run/curly-bug.tikz.orig";
+  const file = path.join(os.homedir(), "latex/feedback/.run/curly-bug.tikz.orig"); // the author's copy
   test.skip(!existsSync(file), "pristine copy not around");
   const text = readFileSync(file, "utf8");
   const ok = await page.evaluate(async ([text, url]) => {

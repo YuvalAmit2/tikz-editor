@@ -11,3 +11,7 @@ tests/scratch/
 
 # Prompts for Claude (local only)
 feedback/
+
+# Local only: notes for Claude, launch configs
+CLAUDE.md
+.claude/
