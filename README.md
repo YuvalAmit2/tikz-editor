@@ -2,6 +2,8 @@
 
 A fast figure editor for LaTeX that writes TikZ, made for live-TeXing lecture notes. Labels use the macros from your preamble. It also draws commutative diagrams (written as tikz-cd), and works on its own or inside the [yalatex editor](https://github.com/YuvalAmit2/yalatex).
 
+![A figure in TikZ Editor](docs/images/figure.png)
+
 ## Acknowledgements
 
 This editor stands on other people's work and ideas. Huge thanks to:
@@ -65,7 +67,7 @@ Run `npm run install-sty` once, or copy `tex/tikzfig.sty` next to your document.
 | ⌥1–⌥9 | Style presets |
 | G | Grid snapping |
 | ⇧T | Label the selection |
-| Shift / Alt (while drawing) | 15° angles and circles / no snapping |
+| Shift / Alt (while drawing) | Symmetry |
 | Double-click a shape | Edit its points |
 | ⇧H ⇧V ⇧R | Flip, rotate 90° |
 | ⌘G ⇧⌘G | Group, ungroup |
@@ -80,13 +82,15 @@ Tool keys can be changed with `"toolKeys": { "curve": "K" }` in `~/Library/Appli
 
 Labels are math by default; one containing `$…$` is text.
 
-## Less obvious features
+## Other features
 
 - **Diagram** (toolbar): a commutative diagram on a grid, saved as `.diag` and inserted with `\tikzfig` like a figure. Drag from a cell's middle to another cell for an arrow, or from its edge to move it.
-- **Pieces:** double-click a side of a shape, or use Pieces in the style panel, to style part of it (say the hidden half of an equator, dashed).
+- **Pieces:** double-click a side of a shape, or use Pieces in the style panel, to style part of it.
 - **Show height** (right-click two crossing lines): the one behind gets a gap, for knots and braids.
 - **Dots hold their lines:** moving a dot moves the line ends on it. ⌘-drag moves it alone.
 - In ⌘K: **Plot a function** (`y = sin(2x), -pi, pi`) and **Blend** (curves evenly between two).
+
+![A commutative diagram in TikZ Editor](docs/images/diagram.png)
 
 ## Development
 
