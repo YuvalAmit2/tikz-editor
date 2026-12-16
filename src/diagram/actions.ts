@@ -76,8 +76,10 @@ export function editCellAt(r: number, c: number) {
   store.set({ selection: [id], editingLabel: "cell:" + id });
 }
 
-/** Which label an arrow's editor opens on: the left one, or the middle one when only that exists. */
-export const defaultLabelSlot = (a: DiagArrow): LabelSlot => (a.labels.left || !a.labels.mid ? "left" : "mid");
+/** Which label an arrow's editor opens on: the one written in last; else the
+ *  left one, or the middle one when only that exists. */
+export const defaultLabelSlot = (a: DiagArrow): LabelSlot =>
+  a.lastLabel && a.labels[a.lastLabel] ? a.lastLabel : a.labels.left || !a.labels.mid ? "left" : "mid";
 
 /** Set by the text panel: focus its editor with the cursor at the end. */
 let focusEnd: (() => void) | null = null;

@@ -67,7 +67,13 @@ export interface DiagArrow {
   /** The part of the arrow that's drawn, in % of its length from the start
    *  (quiver's "length"): [0, 100] is all of it. */
   shorten: [number, number];
+  /** The label written in most recently: where a click on the arrow opens the editor. */
+  lastLabel?: LabelSlot;
 }
+
+/** The editor's arrowhead (and the exported tip): an open chevron with barbs
+ *  `len` long and `half` out to each side, each in pt plus a number of line widths. */
+export const TIP = { len: [1.5, 2.5], half: [1.1, 1.75] } as const;
 
 export interface Diagram {
   lattice: "square" | "hex";
@@ -202,7 +208,7 @@ export function withTargetText(d: Diagram, t: EditTarget, text: string): Diagram
   if (t.kind === "cell") return { ...d, cells: d.cells.map((c) => (c.id === t.id ? { ...c, text } : c)) };
   return {
     ...d,
-    arrows: d.arrows.map((a) => (a.id === t.id ? { ...a, labels: { ...a.labels, [t.slot]: { ...(a.labels[t.slot] ?? {}), text } } } : a)),
+    arrows: d.arrows.map((a) => (a.id === t.id ? { ...a, lastLabel: t.slot, labels: { ...a.labels, [t.slot]: { ...(a.labels[t.slot] ?? {}), text } } } : a)),
   };
 }
 
