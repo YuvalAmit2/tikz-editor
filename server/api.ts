@@ -38,6 +38,16 @@ function appDataRoot(): string {
   return process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
 }
 
+/** Where bug reports go, or null when the feature is off: it exists only on
+ *  the owner's machine, which has ~/latex/feedback/bug-reports (tests set
+ *  TIKZ_EDITOR_REPORTS instead; `home` is for tests). */
+export async function reportBase(custom = "", home = os.homedir(), env = process.env): Promise<string | null> {
+  if (env.TIKZ_EDITOR_REPORTS) return expandHome(env.TIKZ_EDITOR_REPORTS);
+  const owner = path.join(home, "latex", "feedback", "bug-reports");
+  const isDir = await fs.stat(owner).then((x) => x.isDirectory(), () => false);
+  return isDir ? expandHome(custom || owner) : null;
+}
+
 /** Bring library items and settings from an older data folder into `dir`.
  *  Nothing is deleted or overwritten: an item whose file name is taken (with
  *  other content) comes in under a new name, and settings only fill in keys
@@ -226,13 +236,18 @@ export function createApi(platform: Platform & { legacyDirs?: string[] }) {
     /** ⌘⇧B: a folder of files (state, recent events, ...) and a screenshot, for debugging. */
     async saveReport(p: { name: string; files: Record<string, string> }) {
       const s = await getSettings();
-      const base = expandHome(process.env.TIKZ_EDITOR_REPORTS || s.reportDir || path.join(platform.dataDir, "bug-reports"));
+      const base = await reportBase(s.reportDir);
+      if (!base) throw new Error("Bug reports are only for the app's owner");
       const dir = path.join(base, p.name.replace(/[^\w.-]/g, "-"));
       await fs.mkdir(dir, { recursive: true });
       for (const [f, text] of Object.entries(p.files)) await fs.writeFile(path.join(dir, path.basename(f)), text);
       const png = platform.capture ? await platform.capture().catch(() => null) : null;
       if (png) await fs.writeFile(path.join(dir, "screenshot.png"), png);
       return { dir, screenshot: !!png };
+    },
+    /** Is the bug-report feature on? Only where ~/latex/feedback/bug-reports exists. */
+    async reportsEnabled() {
+      return !!(await reportBase((await getSettings()).reportDir));
     },
     async saveSettings(p: { settings: Settings }) {
       await fs.mkdir(platform.dataDir, { recursive: true });

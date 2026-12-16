@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { saveSettings } from "../actions";
 import { type Settings } from "../model/settings";
+import { reportsEnabled } from "../report";
 import { store, useStore } from "../store";
 
 export function SettingsDialog() {
@@ -12,6 +13,8 @@ export function SettingsDialog() {
 
 function Dialog({ initial }: { initial: Settings }) {
   const [s, setS] = useState(initial);
+  const [reports, setReports] = useState(false);
+  useEffect(() => void reportsEnabled().then(setReports), []);
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS({ ...s, [k]: v });
   const close = () => store.set({ showSettings: false });
   const latest = useRef(s);
@@ -94,10 +97,10 @@ function Dialog({ initial }: { initial: Settings }) {
           <span>Library folder</span>
           <input type="text" placeholder="In the app's data folder" value={s.libraryDir} onChange={(e) => set("libraryDir", e.target.value)} spellCheck={false} />
         </label>
-        <label className="row col">
+        {reports && <label className="row col">
           <span>Bug report folder <span className="muted small">(⌘⇧B)</span></span>
           <input type="text" placeholder="In the app's data folder" value={s.reportDir} onChange={(e) => set("reportDir", e.target.value)} spellCheck={false} />
-        </label>
+        </label>}
 
         <h4>Page</h4>
         <label className="row">

@@ -2,11 +2,20 @@
 // tikz-<time>/ in the bug report folder (Settings) with the editor's state, the
 // figure, its TikZ, the recent events and (in the app) a screenshot.
 import { call } from "./api/client";
+import { diagramToFile } from "./diagram/export";
+import { layoutOf } from "./diagram/labels";
 import { sceneToTikz } from "./tikz/export";
 import { store } from "./store";
 import { log, traceEvents } from "./trace";
 
+let enabled: Promise<boolean> | null = null;
+/** Bug reports exist only on the owner's machine (the server says so). */
+export function reportsEnabled(): Promise<boolean> {
+  return (enabled ??= call<boolean>("reportsEnabled").catch(() => false));
+}
+
 export async function saveReport() {
+  if (!(await reportsEnabled())) return;
   const s = store.get();
   const stamp = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
@@ -24,16 +33,19 @@ export async function saveReport() {
     "state.json": JSON.stringify(state, null, 1),
     "scene.json": JSON.stringify(scene, null, 1),
     "trace.json": JSON.stringify(traceEvents(), null, 1),
+    "app.json": JSON.stringify({ userAgent: navigator.userAgent, url: location.href, language: navigator.language, devicePixelRatio: window.devicePixelRatio }, null, 1),
   };
   try {
-    files["figure.tikz"] = sceneToTikz(scene);
+    files["figure.tikz"] = scene.diagram ? diagramToFile(scene.diagram, layoutOf(scene.diagram)) : sceneToTikz(scene);
   } catch (e) {
     files["figure.tikz"] = "% could not export: " + (e as Error).message;
   }
   try {
     const r = await call<{ dir: string }>("saveReport", { name, files });
     log("report", r.dir);
-    store.flash(`Report saved: ${r.dir.replace(/^\/Users\/[^/]+/, "~")}`);
+    const folder = r.dir.split(/[\\/]/).filter(Boolean).pop() ?? r.dir;
+    const copied = await navigator.clipboard.writeText(folder).then(() => true, () => false);
+    store.flash(`Report saved: ${r.dir.replace(/^\/Users\/[^/]+/, "~")}${copied ? ` (folder name ${folder} copied)` : ""}`);
   } catch (e) {
     store.flash(`Couldn't save the report: ${(e as Error).message}`);
   }
