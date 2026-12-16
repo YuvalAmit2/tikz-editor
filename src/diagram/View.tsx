@@ -7,7 +7,7 @@ import { LabelView } from "../ui/Canvas";
 import { HoverBand } from "../ui/HoverBand";
 import { arrowLabel, cellLabel, layoutOf } from "./labels";
 import { bezPoint, bezSlice, bezTangent, type Layout } from "./layout";
-import { cellAt, moveCells, type DTip, type DiagArrow, type Diagram } from "./model";
+import { TIP, cellAt, moveCells, type DTip, type DiagArrow, type Diagram } from "./model";
 
 const SEL = "#2f6fed";
 
@@ -295,8 +295,9 @@ export function Tip({ kind, p, u, travel, lw, z, col, dbl, flip }: { kind: DTip;
   const sw = Math.max(lw, 0.75 / z);
   const n = { x: -travel.y, y: travel.x }; // left of the direction of travel
   const s = dbl ? 1.5 : 1;
-  const L = (ptToCm(2.2) + 3.5 * lw) * s;
-  const W = (ptToCm(1.6) + 2.5 * lw) * s;
+  const L = (ptToCm(TIP.len[0]) + TIP.len[1] * lw) * s;
+  const W = (ptToCm(TIP.half[0]) + TIP.half[1] * lw) * s;
+  const Wh = ptToCm(1.6) + 2.5 * lw; // the hook keeps its size
   const head = (q: Vec, key: string) => {
     const nn = { x: -u.y, y: u.x };
     const back = { x: q.x - u.x * L, y: q.y - u.y * L };
@@ -314,7 +315,7 @@ export function Tip({ kind, p, u, travel, lw, z, col, dbl, flip }: { kind: DTip;
   }
   // A hook: curls round to the left (to the right when flipped), bulging out
   // past the end; about as tall as an arrowhead is long.
-  const r = 0.8 * (ptToCm(1.6) + 2.5 * lw);
+  const r = 0.8 * Wh;
   const f = flip ? -1 : 1;
   const q = { x: p.x + n.x * 2 * r * f, y: p.y + n.y * 2 * r * f };
   const k = 1.33 * r;

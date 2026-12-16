@@ -10,7 +10,7 @@
 // arguments are the natural width and height (cm): \tikzfig{name} inputs it
 // and can scale it like a figure (the gaps are in \tikzfigunit).
 import { fmt } from "../tikz/export";
-import { labelMathStyle, type DTip, type DiagArrow, type Diagram, type DLine } from "./model";
+import { TIP, labelMathStyle, type DTip, type DiagArrow, type Diagram, type DLine } from "./model";
 import { Layout } from "./layout";
 
 export const DIAG_MARKER = "%tikz-editor-diagram ";
@@ -18,9 +18,9 @@ export const DIAG_MARKER = "%tikz-editor-diagram ";
 const START0: Record<DTip, string> = { none: "tikzcd cap", arrow: "tikzcd to", twohead: "tikzcd double to", bar: "tikzcd bar", hook: "tikzcd right hook" };
 const END0: Record<DTip, string> = { none: "tikzcd cap", arrow: "tikzcd to", twohead: "tikzcd double to", bar: "tikzcd bar", hook: "tikzcd left hook" };
 
-/** Redefines tikz-cd's "to" heads as the editor's: two straight barbs, 2.2pt + 3.5 line widths long, 2 x (1.6pt + 2.5 line widths) wide. */
+/** Redefines tikz-cd's "to" heads as the editor's (TIP in model.ts): two straight barbs, `len` long, `2 x half` wide. */
 export const EDITOR_TIPS = [
-  "tikzcd to/.tip={Straight Barb[length=2.2pt 3.5,width=3.2pt 5,line cap=round,line join=round]}",
+  `tikzcd to/.tip={Straight Barb[length=${fmt(TIP.len[0])}pt ${fmt(TIP.len[1])},width=${fmt(2 * TIP.half[0])}pt ${fmt(2 * TIP.half[1])},line cap=round,line join=round]}`,
   "tikzcd double to/.tip={tikzcd to[]tikzcd to}",
 ];
 

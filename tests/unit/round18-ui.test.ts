@@ -12,6 +12,6 @@ describe("arrowheads", () => {
     const m: Measure = { cell: () => ({ w: 0.4, h: 0.4 }), label: () => ({ w: 0.2, h: 0.2 }) };
     const out = diagramToTikzcd(d, new Layout(d, m));
     for (const k of EDITOR_TIPS) expect(out).toContain(k);
-    expect(out).toContain("Straight Barb[length=2.2pt 3.5,width=3.2pt 5");
+    expect(out).toContain("Straight Barb[length=1.5pt 2.5,width=2.2pt 3.5");
   });
 });
