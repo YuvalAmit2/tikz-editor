@@ -24,6 +24,8 @@ export const SHIFT_STEP = 0.088;
 export const BEND_STEP = 15;
 /** Gap between an arrow and a label beside it, cm. */
 const LABEL_GAP = 0.08;
+/** Room kept free at each side of a label along its arrow, cm. */
+const LABEL_ROOM = 0.12;
 
 const PLACEHOLDER: Size = { w: 0.35, h: 0.35 };
 
@@ -70,6 +72,7 @@ export class Layout {
     // pull its neighbours in); text wider than half a cell widens it.
     for (const [c, w] of colMax) this.colUnit.set(c, Math.max(d.colSep, w + d.colSep / 2) / (hex ? 2 : 1));
     for (const [r, h] of rowMax) this.rowUnit.set(r, Math.max(d.rowSep, h + d.rowSep / 2));
+    this.fitLabels();
     const cs = d.cells.map((c) => c.c);
     const rs = d.cells.map((c) => c.r);
     this.lo = Math.min(0, ...cs);
@@ -82,6 +85,61 @@ export class Layout {
     this.ys.set(0, 0);
     for (let r = 1; r <= this.rhi; r++) this.ys.set(r, this.ys.get(r - 1)! - (this.ru(r - 1) + this.ru(r)) / 2);
     for (let r = -1; r >= this.rlo; r--) this.ys.set(r, this.ys.get(r + 1)! + (this.ru(r + 1) + this.ru(r)) / 2);
+  }
+
+  /** A label lengthens its arrow: the columns and rows between the arrow's
+   *  ends grow until the line shown (not counting the gaps at its ends) is as
+   *  long as the widest label along it, plus a little room. Arrows keep the
+   *  direction the grid gives them (bends and shifts don't matter here). */
+  private fitLabels() {
+    const d = this.d;
+    const hex = d.lattice === "hex";
+    const colW = hex ? d.colSep / 2 : d.colSep;
+    for (const a of d.arrows) {
+      const A = d.cells.find((c) => c.id === a.from);
+      const B = d.cells.find((c) => c.id === a.to);
+      if (!A || !B || A === B || (A.r === B.r && A.c === B.c)) continue;
+      // The direction as the cells sit now (the current column and row sizes).
+      let dx = 0;
+      let dy = 0;
+      const [c0, c1] = A.c < B.c ? [A.c, B.c] : [B.c, A.c];
+      const [r0, r1] = A.r < B.r ? [A.r, B.r] : [B.r, A.r];
+      for (let k = c0; k < c1; k++) dx += (this.cu(k) + this.cu(k + 1)) / 2;
+      for (let k = r0; k < r1; k++) dy += (this.ru(k) + this.ru(k + 1)) / 2;
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-9) continue;
+      const ux = dx / len;
+      const uy = dy / len;
+      let need = 0;
+      for (const slot of ["left", "mid", "right"] as LabelSlot[]) {
+        const l = a.labels[slot];
+        if (!l || !l.text.trim()) continue;
+        const sz = this.m.label(a, slot);
+        if (!sz) continue;
+        // How much of the arrow the label covers: its width, or (upright) its box seen along the arrow.
+        const along = l.along ? sz.w : Math.abs(ux) * sz.w + Math.abs(uy) * sz.h;
+        need = Math.max(need, along + (slot === "mid" ? 2 * LABEL_ROOM : LABEL_ROOM));
+      }
+      if (!need) continue;
+      const reach = (c: DiagCell) => {
+        const s = this.sizes.get(c.id) ?? { w: 0, h: 0 };
+        const hw = s.w / 2 + CELL_PAD;
+        const hh = s.h / 2 + CELL_PAD;
+        return Math.min(Math.abs(ux) > 1e-9 ? hw / Math.abs(ux) : Infinity, Math.abs(uy) > 1e-9 ? hh / Math.abs(uy) : Infinity);
+      };
+      const want = need + reach(A) + reach(B);
+      if (want <= len) continue;
+      const scale = want / len;
+      // Grow the columns / rows spanned so the centres end up `want` apart.
+      if (c1 > c0 && dx * scale - dx > 1e-9) this.grow(this.colUnit, c0, c1, dx * scale - dx, colW);
+      if (r1 > r0 && dy * scale - dy > 1e-9) this.grow(this.rowUnit, r0, r1, dy * scale - dy, d.rowSep);
+    }
+  }
+
+  /** Widen units lo..hi by `extra` in all (the centres between them move apart by `extra`). */
+  private grow(units: Map<number, number>, lo: number, hi: number, extra: number, base: number) {
+    const n = hi - lo;
+    for (let k = lo; k <= hi; k++) units.set(k, (units.get(k) ?? base) + extra / n);
   }
 
   /** Width given to column c (a half column on the hexagonal lattice). */
